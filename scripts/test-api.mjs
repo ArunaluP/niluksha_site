@@ -48,7 +48,8 @@ function client(name) {
     get: (p) => call("GET", p),
     post: (p, b = {}) => call("POST", p, b),
     patch: (p, b) => call("PATCH", p, b),
-    del: (p) => call("DELETE", p),
+    put: (p, b) => call("PUT", p, b),
+    del: (p, body) => call("DELETE", p, body),
     raw: (method, p, text) => call(method, p, undefined, text),
     /** GET a non-JSON response (CSV): status, headers and the raw text. */
     text: async (p) => {
@@ -87,9 +88,9 @@ async function main() {
   expect("Wrong password", await admin.login(ADMIN.email, "wrong-pass"), 401);
   expect("Bad email format", await admin.login("not-an-email", "x"), 400);
   const me0 = expect("Admin login", await admin.login(ADMIN.email, ADMIN.password), 200);
-  check("login returns role admin", me0?.role === "admin");
+  check("login returns the Super Admin role", me0?.role === "Super Admin", me0);
   const me = expect("GET /api/auth/me", await admin.get("/api/auth/me"), 200);
-  check("admin has manageUsers permission", me?.permissions?.includes("manageUsers"));
+  check("Super Admin has every permission", me?.superAdmin === true && me?.permissions?.includes("users.manage") && me?.permissions?.includes("roles.manage") && me?.branches?.["employees.view"] === "all", me);
 
   section("Branches");
   const kdw = expect("Create branch KDW", await admin.post("/api/branches", { code: "kdw", name: "Kadawatha", phone: "0112345678" }), 201);
@@ -102,26 +103,34 @@ async function main() {
   expect("List branches", await admin.get("/api/branches"), 200);
 
   section("Users");
+  const roleList = expect("List roles", await admin.get("/api/roles"), 200);
+  check("3 roles made by the setup", ["Super Admin", "Call Center", "Branch Manager"].every((n) => roleList?.some((r) => r.name === n)), roleList?.map((r) => r.name));
+  const roleId = (name) => roleList.find((r) => r.name === name).id;
+  const CC = roleId("Call Center");
+  const BM = roleId("Branch Manager");
+  const SA = roleId("Super Admin");
   const callUser = expect(
     "Create call-center user",
-    await admin.post("/api/users", { name: "Call Agent", email: "call@test.lk", password: "Call@1234", role: "call_center" }),
+    await admin.post("/api/users", { name: "Call Agent", email: "call@test.lk", password: "Call@1234", roleId: CC }),
     201,
   );
   check("password hash not exposed", callUser && !("passwordHash" in callUser));
   expect(
-    "Branch manager without branch",
-    await admin.post("/api/users", { name: "M", email: "m0@test.lk", password: "Mgr@12345", role: "branch_manager" }),
+    "Branch-wise role without branches",
+    await admin.post("/api/users", { name: "M", email: "m0@test.lk", password: "Mgr@12345", roleId: BM }),
     400,
   );
   const mgrUser = expect(
     "Create KDW branch manager",
-    await admin.post("/api/users", { name: "KDW Manager", email: "mgr@test.lk", password: "Mgr@12345", role: "branch_manager", branchId: kdw.id }),
+    await admin.post("/api/users", { name: "KDW Manager", email: "mgr@test.lk", password: "Mgr@12345", roleId: BM, branchIds: [kdw.id] }),
     201,
   );
-  expect("Duplicate email", await admin.post("/api/users", { name: "X", email: "call@test.lk", password: "Call@1234", role: "call_center" }), 409);
+  expect("Duplicate email", await admin.post("/api/users", { name: "X", email: "call@test.lk", password: "Call@1234", roleId: CC }), 409);
+  expect("Unknown role", await admin.post("/api/users", { name: "X", email: "x9@test.lk", password: "Call@1234", roleId: 999 }), 400);
   const b1 = expect("Set KDW manager", await admin.patch(`/api/branches/${kdw.id}`, { managerUserId: mgrUser.id }), 200);
   check("branch shows manager name", b1?.managerName === "KDW Manager");
   expect("Admin can't disable self", await admin.patch(`/api/users/${me.id}`, { isActive: false }), 400);
+  expect("Admin can't change own role", await admin.patch(`/api/users/${me.id}`, { roleId: CC }), 400);
 
   section("Hospitals");
   const hosp = expect("Create private hospital", await admin.post("/api/hospitals", { name: "Asiri Central", type: "private", city: "Colombo" }), 201);
@@ -156,14 +165,14 @@ async function main() {
     branchId: gmp.id, designation: "Call Center", firstName: "Dilani", lastName: "Wijesinghe", gender: "female", phone: "0711112233", fileNo: "sn/1045",
     gnDivision: "Kadawatha North", district: "Gampaha", nearestPolice: "Kadawatha", nearestPostOffice: "Kadawatha",
     guardianName: "Sunethra Wijesinghe", guardianRelationship: "Mother", guardianAddress: "12, Temple Road, Kadawatha", guardianPhone: "0771234567",
-    docGnCertificate: true, docNicCopy: true, docPoliceCertificate: false, docCharacterCertificate: true, docBirthCertificate: true,
+    docNicCopy: true, // ignored: documents are ticked by their images
     heardFrom: "employee", referredBy: e1.id, rulesAgreed: true, photo: JPEG,
   };
   const reg1 = expect("Register employee with the full form", await admin.post("/api/employees", reg), 201);
   check("employee number saved (upper-case)", reg1?.fileNo === "SN/1045", reg1?.fileNo);
   check("system number still created", /^EMP-\d+$/.test(reg1?.empNo ?? ""), reg1?.empNo);
   check("guardian + area saved", reg1?.guardianName === "Sunethra Wijesinghe" && reg1?.district === "Gampaha" && reg1?.guardianPhone === "0771234567");
-  check("documents saved", reg1?.docGnCertificate === true && reg1?.docPoliceCertificate === false);
+  check("a document can't be ticked without an image", reg1?.docNicCopy === false, reg1?.docNicCopy);
   check("referred by employee 1", reg1?.referredBy === e1.id && reg1?.referrerName === "Nimali Perera", reg1);
   check("rules agreed recorded with time + login", Boolean(reg1?.rulesAgreedAt) && Boolean(reg1?.rulesAgreedByName), reg1);
   check("photo saved", Boolean(reg1?.photoAt));
@@ -182,6 +191,31 @@ async function main() {
   check("photo gone (404)", (await admin.text(`/api/employees/${reg1?.id}/photo`)).status === 404);
   const reg4 = expect("Search by employee number", await admin.get("/api/employees?search=SN/1045"), 200);
   check("search by employee number finds 1", reg4?.total === 1);
+
+  section("Document images");
+  const docUrl = `/api/employees/${reg1?.id}/documents`;
+  const doc1 = expect("Upload NIC front", await admin.post(docUrl, { docKey: "docNicCopy", image: JPEG }), 200);
+  const doc2 = expect("Upload NIC back", await admin.post(docUrl, { docKey: "docNicCopy", image: JPEG }), 200);
+  expect("Upload police certificate", await admin.post(docUrl, { docKey: "docPoliceCertificate", image: JPEG }), 200);
+  const afterUp = expect("Employee", await admin.get(`/api/employees/${reg1?.id}`), 200);
+  check("NIC + police ticked, others not", afterUp?.docNicCopy === true && afterUp?.docPoliceCertificate === true && afterUp?.docBirthCertificate === false, afterUp);
+  const dl = expect("List document images", await admin.get(docUrl), 200);
+  check("3 images listed (no bytes)", dl?.length === 3 && dl.every((x) => !("data" in x)) && dl.filter((x) => x.docKey === "docNicCopy").length === 2, dl);
+  const img = await admin.text(`/api/employee-documents/${doc1.id}`);
+  check("image served as JPEG", img.status === 200 && img.headers.get("content-type") === "image/jpeg", img.status);
+  const imgDl = await admin.text(`/api/employee-documents/${doc1.id}?download=1`);
+  check("download as a file", imgDl.headers.get("content-disposition")?.startsWith("attachment;"), imgDl.headers.get("content-disposition"));
+  expect("Unknown document", await admin.post(docUrl, { docKey: "docPassport", image: JPEG }), 400);
+  expect("Not a picture", await admin.post(docUrl, { docKey: "docBirthCertificate", image: "data:image/jpeg;base64,aGVsbG8gd29ybGQ=" }), 400);
+  expect("PDF not accepted", await admin.post(docUrl, { docKey: "docBirthCertificate", image: "data:application/pdf;base64,JVBERi0=" }), 400);
+  for (let i = 0; i < 3; i++) await admin.post(docUrl, { docKey: "docNicCopy", image: JPEG });
+  expect("6th NIC image refused (max 5)", await admin.post(docUrl, { docKey: "docNicCopy", image: JPEG }), 400);
+  expect("Remove NIC back", await admin.del(`/api/employee-documents/${doc2.id}`), 200);
+  expect("Removed image gone", await admin.get(`/api/employee-documents/${doc2.id}`), 404);
+  const polId = dl.find((x) => x.docKey === "docPoliceCertificate").id;
+  expect("Remove the only police image", await admin.del(`/api/employee-documents/${polId}`), 200);
+  const afterRm = expect("Employee", await admin.get(`/api/employees/${reg1?.id}`), 200);
+  check("police unticked, NIC still ticked", afterRm?.docPoliceCertificate === false && afterRm?.docNicCopy === true, afterRm);
 
   section("Settings");
   const st = expect("Get settings", await admin.get("/api/settings"), 200);
@@ -488,6 +522,15 @@ async function main() {
     evA[0]?.steps,
   );
   check("ignore reason shown as note", rep?.events?.some((e) => e.bookingId === bD.id && e.event === "ignored" && e.note === "Customer cancelled"));
+  check("today's line is per hour (24 points)", rep?.trend?.hourly === true && rep.trend.series.created.length === 24, rep?.trend);
+  check(
+    "each card's line adds up to its number",
+    Object.keys(rep?.counts ?? {}).every((k) => rep.trend.series[k].reduce((a, b) => a + b, 0) === rep.counts[k]),
+    { counts: rep?.counts, trend: rep?.trend },
+  );
+  check("previous period = yesterday", rep?.previous?.from === rep?.previous?.to && typeof rep?.previous?.counts?.created === "number", rep?.previous);
+  const repWeek = expect("Report for 7 days", await admin.get(`/api/reports/activity?from=${plus(-6)}&to=${TODAY}`), 200);
+  check("7-day line has 7 points; previous = the 7 days before", repWeek?.trend?.series?.delivered?.length === 7 && repWeek?.previous?.to === plus(-7), repWeek?.previous);
   const repDel = expect("event=delivered", await admin.get("/api/reports/activity?event=delivered"), 200);
   check("only bookings whose last step is delivered (C)", repDel?.total === 1 && repDel.events[0].bookingId === bC.id && repDel.events[0].event === "delivered", repDel?.events);
   const repAs = expect("event=assigned", await admin.get("/api/reports/activity?event=assigned"), 200);
@@ -646,19 +689,92 @@ async function main() {
   expect("Can't lengthen over another booking", longer, 409);
   check("explains the clash", longer.body?.error?.includes(bN.bookingNo), longer.body);
   expect("Other details stay locked while assigned", await call.patch(`/api/bookings/${bM.id}`, { startTime: "09:00" }), 409);
-  expect("Deliver before the last day", await call.post(`/api/bookings/${bM.id}/deliver`), 400);
+  expect("Deliver before the booked start day", await call.post(`/api/bookings/${bM.id}/deliver`), 400);
   const lst = expect("Booking list by a middle day", await call.get(`/api/bookings?date=${plus(2)}&status=assigned`), 200);
   check("finds the booking running that day", lst?.items?.some((b) => b.id === bN.id), lst?.items?.map((b) => b.bookingNo));
   expect("Clean up: cancel", await call.post(`/api/bookings/${bM.id}/ignore`), 200);
   expect("Clean up: cancel", await call.post(`/api/bookings/${bN.id}/ignore`), 200);
 
+  section("Day-by-day delivery");
+  const cgA = expect("Caregiver A", await admin.post("/api/employees", { branchId: kdw.id, firstName: "Day", lastName: "One", gender: "female", phone: "0711111177" }), 201);
+  const cgB = expect("Caregiver B", await admin.post("/api/employees", { branchId: kdw.id, firstName: "Day", lastName: "Two", gender: "female", phone: "0711111176" }), 201);
+  const bS = expect("4-day booking from today", await call.post("/api/bookings", { ...home2, serviceDate: TODAY, days: 4 }), 201);
+  expect("Confirm", await call.post(`/api/bookings/${bS.id}/confirm`), 200);
+  expect("Assign caregiver A", await call.post(`/api/bookings/${bS.id}/assign`, { employeeId: cgA.id }), 200);
+  expect("More days than booked", await call.post(`/api/bookings/${bS.id}/deliver`, { days: 5 }), 400);
+  const d1 = expect("Deliver day 1", await call.post(`/api/bookings/${bS.id}/deliver`, { days: 1 }), 200);
+  check("in service, 1 of 4, no invoice yet", d1?.booking?.status === "in_service" && d1?.booking?.deliveredDays === 1 && !d1?.invoiceId && d1?.booking?.startedAt, d1);
+  expect("Unassign blocked once care started", await call.post(`/api/bookings/${bS.id}/unassign`), 409);
+  expect("Cancel blocked once care started", await call.post(`/api/bookings/${bS.id}/ignore`), 409);
+  expect("Can't cut days to the delivered ones", await call.patch(`/api/bookings/${bS.id}`, { days: 1 }), 400);
+  const avS = expect("Free caregivers for the rest", await call.get(`/api/bookings/${bS.id}/available-employees`), 200);
+  check("counted from day 2", avS?.date === TOMORROW && avS?.days === 3 && avS?.employees?.some((e) => e.id === cgB.id), avS);
+  const rS = expect("Change to caregiver B from day 2", await call.post(`/api/bookings/${bS.id}/assign`, { employeeId: cgB.id }), 200);
+  check("still in service with B", rS?.status === "in_service" && rS?.employeeId === cgB.id, rS);
+  const busyA = expect("A is free again on day 2", await call.get(`/api/employees/available?date=${TOMORROW}`), 200);
+  check("A listed free tomorrow", busyA?.some?.((e) => e.id === cgA.id) ?? busyA?.employees?.some((e) => e.id === cgA.id), busyA);
+  const dAll = expect("Select all (the remaining 3)", await call.post(`/api/bookings/${bS.id}/deliver`, { days: "all" }), 200);
+  check("delivered + invoice", dAll?.booking?.status === "delivered" && dAll?.booking?.deliveredDays === 4 && dAll?.invoiceId > 0, dAll);
+  const invS = expect("Invoice", await admin.get(`/api/invoices/${dAll.invoiceId}`), 200);
+  check("invoice for 4 days", Number(invS?.qty) === 4, invS);
+  const detS = expect("Booking detail", await call.get(`/api/bookings/${bS.id}`), 200);
+  check("days 1 with A, 2-4 with B", detS?.deliveredDayList?.map((d) => d.employeeName).join(",") === "Day One,Day Two,Day Two,Day Two", detS?.deliveredDayList);
+  check(
+    "history: …assigned→in_service→in_service→delivered",
+    detS?.history?.map((h) => h.toStatus).join(",") === "pending,confirmed,assigned,in_service,in_service,delivered",
+    detS?.history?.map((h) => h.toStatus),
+  );
+  expect("End early not possible after delivery", await call.post(`/api/bookings/${bS.id}/end-early`), 409);
+
+  const bEnd = expect("3-day booking for ending early", await call.post("/api/bookings", { ...home2, serviceDate: plus(10), days: 3 }), 201);
+  expect("Confirm", await call.post(`/api/bookings/${bEnd.id}/confirm`), 200);
+  const cgC = expect("Caregiver C", await admin.post("/api/employees", { branchId: kdw.id, firstName: "Day", lastName: "Three", gender: "female", phone: "0711111175" }), 201);
+  expect("Assign C", await call.post(`/api/bookings/${bEnd.id}/assign`, { employeeId: cgC.id }), 200);
+  expect("End early before care starts", await call.post(`/api/bookings/${bEnd.id}/end-early`), 409);
+  expect("Can't deliver before the booked date", await call.post(`/api/bookings/${bEnd.id}/deliver`, { days: 1 }), 400);
+  expect("Move it to today", await call.post(`/api/bookings/${bEnd.id}/unassign`), 200);
+  expect("…change the date", await call.patch(`/api/bookings/${bEnd.id}`, { serviceDate: TODAY }), 200);
+  expect("A worked today on the other booking", await call.post(`/api/bookings/${bEnd.id}/assign`, { employeeId: cgA.id }), 409);
+  expect("…assign C again", await call.post(`/api/bookings/${bEnd.id}/assign`, { employeeId: cgC.id }), 200);
+  expect("Deliver 1 day", await call.post(`/api/bookings/${bEnd.id}/deliver`, { days: 1 }), 200);
+  const eE = expect("End session early", await call.post(`/api/bookings/${bEnd.id}/end-early`, { note: "Patient discharged" }), 200);
+  check("delivered after 1 day", eE?.booking?.status === "delivered" && eE?.booking?.days === 1 && eE?.booking?.deliveredDays === 1 && eE?.invoiceId > 0, eE);
+  const invE = expect("Invoice", await admin.get(`/api/invoices/${eE.invoiceId}`), 200);
+  check("invoice for 1 day only", Number(invE?.qty) === 1 && Number(invE?.amount) === Number(bEnd.rate), invE);
+
+  section("Company logo");
+  expect("No logo yet", await admin.get("/api/settings/logo"), 404);
+  const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  expect("Call center can't upload a logo", await call.put("/api/settings/logo", { logo: PNG }), 403);
+  expect("Not an image", await admin.put("/api/settings/logo", { logo: "data:image/png;base64,aGVsbG8=" }), 400);
+  expect("SVG not accepted", await admin.put("/api/settings/logo", { logo: "data:image/svg+xml;base64,PHN2Zy8+" }), 400);
+  const lg = expect("Upload logo", await admin.put("/api/settings/logo", { logo: PNG }), 200);
+  check("logo version returned", lg?.version > 0, lg);
+  const lgGet = await call.text("/api/settings/logo");
+  check("any signed-in user gets the logo (PNG)", lgGet.status === 200 && lgGet.headers.get("content-type") === "image/png", lgGet.status);
+  const lgAnon = await anon.text("/api/settings/logo");
+  check("logo is public (login page, customer links)", lgAnon.status === 200 && lgAnon.headers.get("content-type") === "image/png", lgAnon.status);
+  const icon0 = await anon.text("/api/settings/logo?kind=icon");
+  check("no icon yet: built-in heart SVG", icon0.status === 200 && icon0.headers.get("content-type") === "image/svg+xml", icon0.status);
+  expect("Unknown kind rejected", await admin.put("/api/settings/logo", { logo: PNG, kind: "banner" }), 400);
+  const ic = expect("Upload small icon", await admin.put("/api/settings/logo", { logo: PNG, kind: "icon" }), 200);
+  check("icon version returned", ic?.version > 0, ic);
+  const icon1 = await anon.text("/api/settings/logo?kind=icon");
+  check("uploaded icon served (PNG)", icon1.status === 200 && icon1.headers.get("content-type") === "image/png", icon1.status);
+  expect("Call center can't remove the icon", await call.del("/api/settings/logo", { kind: "icon" }), 403);
+  expect("Remove icon", await admin.del("/api/settings/logo", { kind: "icon" }), 200);
+  check("icon removed: heart again", (await anon.text("/api/settings/logo?kind=icon")).headers.get("content-type") === "image/svg+xml");
+  check("removing the icon kept the logo", (await anon.text("/api/settings/logo")).status === 200);
+  expect("Remove logo", await admin.del("/api/settings/logo"), 200);
+  expect("Logo gone", await admin.get("/api/settings/logo"), 404);
+
   section("Branch manager workflow");
-  const gmgrUser = expect("Create GMP branch manager", await admin.post("/api/users", { name: "GMP Manager", email: "gmgr@test.lk", password: "Mgr@12345", role: "branch_manager", branchId: gmp.id }), 201);
+  const gmgrUser = expect("Create GMP branch manager", await admin.post("/api/users", { name: "GMP Manager", email: "gmgr@test.lk", password: "Mgr@12345", roleId: BM, branchIds: [gmp.id] }), 201);
   const gmgr = client("gmp-manager");
   expect("GMP manager login", await gmgr.login("gmgr@test.lk", "Mgr@12345"), 200);
-  check("GMP manager created", gmgrUser?.role === "branch_manager" && gmgrUser?.branchId === gmp.id, gmgrUser);
+  check("GMP manager created", gmgrUser?.roleName === "Branch Manager" && gmgrUser?.branches?.[0]?.id === gmp.id, gmgrUser);
   const mMe = expect("Manager /api/auth/me", await mgr.get("/api/auth/me"), 200);
-  check("manager permissions", ["createBooking", "useCallList", "assignEmployee", "markDelivered", "printInvoice", "manageEmployees", "manageCustomers", "saveReportsToDrive"].every((p) => mMe?.permissions?.includes(p)) && !mMe?.permissions?.includes("manageUsers"), mMe?.permissions);
+  check("manager permissions", ["bookings.create", "bookings.callList", "bookings.assign", "bookings.deliver", "invoices.print", "employees.register", "employees.leave", "customers.manage", "reports.drive"].every((p) => mMe?.permissions?.includes(p)) && !mMe?.permissions?.includes("users.manage") && JSON.stringify(mMe?.branches?.["bookings.assign"]) === JSON.stringify([kdw.id]), mMe);
   expect("Manager still can't manage users", await mgr.get("/api/users"), 403);
   expect("Manager searches all customers", await mgr.get("/api/customers?q=Other"), 200);
   const mCust = expect("Manager registers a customer", await mgr.post("/api/customers", { firstName: "Branch", lastName: "Walkin", phone: "0778888777" }), 201);
@@ -698,6 +814,9 @@ async function main() {
   expect("Manager edits own employee", await mgr.patch(`/api/employees/${mEmp.id}`, { address: "Kadawatha" }), 200);
   expect("Manager can't move an employee to another branch", await mgr.patch(`/api/employees/${mEmp.id}`, { branchId: gmp.id }), 403);
   expect("Manager can't edit GMP employee", await mgr.patch(`/api/employees/${e3.id}`, { address: "x" }), 404);
+  expect("Manager can't upload a GMP employee's document", await mgr.post(`/api/employees/${e3.id}/documents`, { docKey: "docNicCopy", image: JPEG }), 404);
+  expect("Manager can't list a GMP employee's documents", await mgr.get(`/api/employees/${e3.id}/documents`), 404);
+  expect("Manager uploads a document for own employee", await mgr.post(`/api/employees/${mEmp.id}/documents`, { docKey: "docGnCertificate", image: JPEG }), 200);
   const mLeave = expect("Manager records leave", await mgr.post(`/api/employees/${mEmp.id}/leaves`, { fromDate: plus(20), toDate: plus(21) }), 201);
   expect("Manager deletes the leave", await mgr.del(`/api/leaves/${mLeave.id}`), 200);
   const bJ = expect("Manager books today", await mgr.post("/api/bookings", { ...hNew, serviceDate: TODAY }), 201);
@@ -727,6 +846,108 @@ async function main() {
   const smb = expect("Manager searches GMP booking", await mgr.get(`/api/search?q=${bG.bookingNo}`), 200);
   check("manager doesn't find other branch's booking", smb?.bookings?.length === 0, smb);
   expect("No login: search", await anon.get("/api/search?q=test"), 401);
+
+  section("Custom roles + branch scopes");
+  const grant = (permission, scope, branchIds) => ({ permission, ...(scope ? { scope } : {}), ...(branchIds ? { branchIds } : {}) });
+  expect("Role: branch-aware permission needs a scope", await admin.post("/api/roles", { name: "Bad", grants: [grant("employees.view")] }), 400);
+  expect("Role: 'selected' needs branches", await admin.post("/api/roles", { name: "Bad", grants: [grant("employees.view", "selected", [])] }), 400);
+  expect("Role: unknown permission", await admin.post("/api/roles", { name: "Bad", grants: [{ permission: "launch.rockets" }] }), 400);
+  const hrRole = expect(
+    "Create role 'Branch HR'",
+    await admin.post("/api/roles", {
+      name: "Branch HR",
+      grants: [grant("employees.view", "own"), grant("employees.register", "selected", [gmp.id]), grant("employees.leave", "all"), grant("hospitals.view")],
+    }),
+    201,
+  );
+  check("scope of a company-wide permission is ignored", hrRole?.grants?.find((g) => g.permission === "hospitals.view")?.scope === null, hrRole?.grants);
+  expect("Duplicate role name", await admin.post("/api/roles", { name: "branch hr", grants: [] }), 409);
+  expect("Branch-wise role needs the user's branches", await admin.post("/api/users", { name: "HR", email: "hr@test.lk", password: "Hr@123456", roleId: hrRole.id }), 400);
+  const hrUser = expect("Create HR user (KDW)", await admin.post("/api/users", { name: "HR Person", email: "hr@test.lk", password: "Hr@123456", roleId: hrRole.id, branchIds: [kdw.id] }), 201);
+  const hr = client("hr");
+  expect("HR login", await hr.login("hr@test.lk", "Hr@123456"), 200);
+  const hrMe = expect("HR /api/auth/me", await hr.get("/api/auth/me"), 200);
+  check(
+    "HR scopes resolved (own → KDW, selected → GMP, all)",
+    JSON.stringify(hrMe?.branches) === JSON.stringify({ "employees.view": [kdw.id], "employees.register": [gmp.id], "employees.leave": "all" }),
+    hrMe?.branches,
+  );
+  const hrList = expect("HR lists employees", await hr.get("/api/employees?pageSize=100"), 200);
+  check("only KDW employees (Branch-wise)", hrList?.items?.length > 0 && hrList.items.every((e) => e.branchId === kdw.id), hrList?.items?.map((e) => e.branchName));
+  expect("HR can't open a GMP employee (view is KDW only)", await hr.get(`/api/employees/${e3.id}`), 404);
+  const hrNew = expect("HR registers in GMP (selected branch)", await hr.post("/api/employees", { branchId: gmp.id, firstName: "Scope", lastName: "Test", gender: "female", phone: "0711111177" }), 201);
+  expect("HR can't register in KDW (not selected)", await hr.post("/api/employees", { branchId: kdw.id, firstName: "Scope", lastName: "Two", gender: "female", phone: "0711111176" }), 403);
+  expect("HR can't edit (no Edit permission)", await hr.patch(`/api/employees/${e1.id}`, { address: "x" }), 403);
+  const hrLeave = expect("HR records leave for a GMP employee (leave: all)", await hr.post(`/api/employees/${hrNew.id}/leaves`, { fromDate: plus(30), toDate: plus(30) }), 201);
+  expect("HR removes it", await hr.del(`/api/leaves/${hrLeave.id}`), 200);
+  expect("HR can't see bookings", await hr.get("/api/bookings"), 403);
+  expect("HR can't open users", await hr.get("/api/users"), 403);
+  expect("HR can view hospitals", await hr.get("/api/hospitals"), 200);
+  const sHr = expect("HR search", await hr.get("/api/search?q=Sunil"), 200);
+  check("search follows the view scope (GMP Sunil hidden)", sHr?.employees?.length === 0 && sHr?.bookings?.length === 0 && sHr?.customers?.length === 0, sHr);
+
+  // Change the role: takes effect on the next request, no new login.
+  expect(
+    "Edit role: View employees → all branches",
+    await admin.patch(`/api/roles/${hrRole.id}`, { grants: [grant("employees.view", "all"), grant("employees.register", "selected", [gmp.id]), grant("employees.leave", "all")] }),
+    200,
+  );
+  expect("HR now opens the GMP employee", await hr.get(`/api/employees/${e3.id}`), 200);
+  expect("HR lost hospitals.view", await hr.get("/api/hospitals"), 403);
+
+  const copy1 = expect("Duplicate role", await admin.post(`/api/roles/${hrRole.id}/duplicate`), 201);
+  check("copy named '(copy)' with the same permissions", copy1?.name === "Branch HR (copy)" && copy1?.grants?.length === 3 && copy1.users.length === 0, copy1);
+  const copy2 = expect("Duplicate again", await admin.post(`/api/roles/${hrRole.id}/duplicate`), 201);
+  check("second copy '(copy 2)'", copy2?.name === "Branch HR (copy 2)", copy2?.name);
+  const saCopy = expect("Duplicate Super Admin", await admin.post(`/api/roles/${SA}/duplicate`), 201);
+  check("Super Admin copy is a normal role with every permission", saCopy?.isSuperAdmin === false && saCopy?.grants?.length >= 30, saCopy?.grants?.length);
+  const hrRead = expect("Role page data", await admin.get(`/api/roles/${hrRole.id}`), 200);
+  check("users in this role", hrRead?.users?.length === 1 && hrRead.users[0].email === "hr@test.lk", hrRead?.users);
+
+  expect("Super Admin role can't be edited", await admin.patch(`/api/roles/${SA}`, { name: "Boss" }), 400);
+  expect("Super Admin role can't be disabled", await admin.post(`/api/roles/${SA}/active`, { isActive: false }), 400);
+  expect("Super Admin role can't be deleted", await admin.del(`/api/roles/${SA}`), 400);
+  expect("Role with users can't be deleted", await admin.del(`/api/roles/${hrRole.id}`), 409);
+  expect("Unused role deleted", await admin.del(`/api/roles/${copy2.id}`), 200);
+
+  expect("Disable role 'Branch HR'", await admin.post(`/api/roles/${hrRole.id}/active`, { isActive: false }), 200);
+  expect("HR's open session stops at once", await hr.get("/api/employees"), 401);
+  const hrDis = await hr.login("hr@test.lk", "Hr@123456");
+  expect("HR can't log in (role disabled)", hrDis, 403);
+  check("…and is told why", hrDis.body?.error?.includes("Branch HR"), hrDis.body);
+  expect("Disabled role can't be given to a new user", await admin.post("/api/users", { name: "Y", email: "y9@test.lk", password: "Hr@123456", roleId: hrRole.id, branchIds: [kdw.id] }), 400);
+  expect("Enable it again", await admin.post(`/api/roles/${hrRole.id}/active`, { isActive: true }), 200);
+  expect("HR logs in again", await hr.login("hr@test.lk", "Hr@123456"), 200);
+
+  section("Login lock, reset password, last login");
+  for (let i = 1; i <= 4; i++) expect(`Wrong password ${i}`, await hr.login("hr@test.lk", "nope-nope"), 401);
+  const locked = await hr.login("hr@test.lk", "nope-nope");
+  expect("5th wrong password locks the account", locked, 429);
+  check("lock message", locked.body?.error?.includes("locked"), locked.body);
+  expect("Right password while locked", await hr.login("hr@test.lk", "Hr@123456"), 429);
+  const ul = expect("Users list", await admin.get("/api/users"), 200);
+  const hrRow = ul?.find((u) => u.id === hrUser.id);
+  check("shown as locked, with last login", hrRow?.locked === true && hrRow?.lastLoginAt, hrRow);
+  const unlocked = expect("Unlock", await admin.post(`/api/users/${hrUser.id}/unlock`), 200);
+  check("unlocked", unlocked?.locked === false && unlocked?.failedLogins === 0, unlocked);
+  expect("Logs in after unlock", await hr.login("hr@test.lk", "Hr@123456"), 200);
+  expect("Reset password: too short", await admin.post(`/api/users/${hrUser.id}/password`, { password: "short" }), 400);
+  expect("Reset password", await admin.post(`/api/users/${hrUser.id}/password`, { password: "NewPass@123" }), 200);
+  expect("Old password no longer works", await hr.login("hr@test.lk", "Hr@123456"), 401);
+  expect("New password works", await hr.login("hr@test.lk", "NewPass@123"), 200);
+  expect("PATCH ignores a 'password' field (use /password)", await admin.patch(`/api/users/${hrUser.id}`, { password: "Another@123" }), 200);
+  expect("…so the password didn't change", await hr.login("hr@test.lk", "NewPass@123"), 200);
+
+  section("Always one Super Admin");
+  const uaRole = expect("Role with Users permission only", await admin.post("/api/roles", { name: "User Admin", grants: [grant("users.manage")] }), 201);
+  expect("User admin login", await admin.post("/api/users", { name: "UA", email: "ua@test.lk", password: "Ua@123456", roleId: uaRole.id }), 201);
+  const ua = client("ua");
+  expect("UA logs in", await ua.login("ua@test.lk", "Ua@123456"), 200);
+  expect("UA can't disable the only Super Admin", await ua.patch(`/api/users/${me.id}`, { isActive: false }), 400);
+  expect("UA can't move the only Super Admin to another role", await ua.patch(`/api/users/${me.id}`, { roleId: CC }), 400);
+  expect("UA can't manage roles", await ua.get("/api/roles"), 403);
+  const sa2 = expect("Second Super Admin", await admin.post("/api/users", { name: "Owner Two", email: "sa2@test.lk", password: "Sa2@12345", roleId: SA }), 201);
+  expect("Now one Super Admin may be disabled", await ua.patch(`/api/users/${sa2.id}`, { isActive: false }), 200);
 
   section("Account control");
   expect("Disable call-center user", await admin.patch(`/api/users/${callUser.id}`, { isActive: false }), 200);

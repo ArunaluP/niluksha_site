@@ -3,14 +3,15 @@ import Link from "next/link";
 import { Avatar, Card, CardHeader, cn, LinkButton, money, niceDate, niceDateTime, Pill, STATUS_DOT, StatusBadge } from "@/components/ui";
 import { getDashboardScreen } from "@/features/dashboard/service";
 import { requireUser } from "@/lib/dal";
-import { hasPermission, ROLE_LABELS } from "@/lib/permissions";
+import { hasAnyPermission, hasPermission, type Permission } from "@/lib/permissions";
 
-export const metadata = { title: "Dashboard · Care Booking" };
+export const metadata = { title: "Dashboard · CareLink" };
 
 const MIX = [
   { key: "pending", label: "Pending", color: "#f5b544" },
   { key: "confirmed", label: "Confirmed", color: "#38bdf8" },
   { key: "assigned", label: "Assigned", color: "#8b5cf6" },
+  { key: "in_service", label: "In service", color: "#14b8a6" },
   { key: "delivered", label: "Delivered", color: "#10b981" },
   { key: "invoice_printed", label: "Invoiced", color: "#94a3b8" },
   { key: "ignored", label: "Ignored", color: "#fb7185" },
@@ -20,14 +21,18 @@ export default async function DashboardPage() {
   const user = await requireUser();
   const d = await getDashboardScreen(user);
   const s = d.summary.bookingsByStatus;
-  const canWork = hasPermission(user, "useCallList");
+  const can = (p: Permission) => hasPermission(user, p);
+  // Each card only for roles that work with what it shows.
+  const showBookings = hasAnyPermission(user, ["bookings.view", "bookings.callList", "bookings.assign", "bookings.create", "reports.view"]);
+  const showInvoices = hasAnyPermission(user, ["invoices.view", "invoices.print"]);
+  const showFree = hasAnyPermission(user, ["bookings.assign", "employees.view"]);
 
   // "Today's distribution" tiles (like the sample's Report Distribution block)
   const tiles = [
     { label: "Pending calls", value: s.pending, cls: "from-[#6658f5] to-[#7c6cf8]", href: "/call-list" },
     { label: "Confirmed", value: s.confirmed, cls: "from-[#3b82f6] to-[#60a5fa]", href: "/assignments" },
     { label: "Assigned", value: s.assigned, cls: "from-[#10b981] to-[#34d399]", href: "/bookings?status=assigned" },
-    { label: "Delivered", value: s.delivered + s.invoice_printed, cls: "from-[#f59e0b] to-[#fbbf24]", href: "/bookings?status=delivered,invoice_printed" },
+    { label: "Delivered", value: s.in_service + s.delivered + s.invoice_printed, cls: "from-[#f59e0b] to-[#fbbf24]", href: "/bookings?status=in_service,delivered,invoice_printed" },
   ];
   const active = d.summary.totalBookings - s.ignored;
   const next7 = d.week.slice(0, 7); // "Next 7 days" card; the outlook shows all 15
@@ -40,44 +45,46 @@ export default async function DashboardPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Good day, {user.name.split(" ")[0]}</h1>
           <p className="mt-1 text-sm text-muted">
-            {niceDate(d.date)} · {ROLE_LABELS[user.role]} overview
+            {niceDate(d.date)} · {user.roleName} overview
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canWork && (
-            <>
-              <LinkButton href="/bookings/new">
-                <CalendarPlus size={16} /> New booking
-              </LinkButton>
-              <LinkButton href="/call-list" variant="secondary">
-                <PhoneCall size={16} /> Call customers ({s.pending})
-              </LinkButton>
-              <LinkButton href="/assignments" variant="secondary">
-                <UserCheck size={16} /> Assign employees ({s.confirmed})
-              </LinkButton>
-              <LinkButton href="/invoices?status=generated" variant="secondary">
-                <FileText size={16} /> Print invoices
-              </LinkButton>
-            </>
+          {can("bookings.create") && (
+            <LinkButton href="/bookings/new">
+              <CalendarPlus size={16} /> New booking
+            </LinkButton>
           )}
-          {!canWork && (
-            <>
-              <LinkButton href="/bookings" variant="secondary">
-                <FileText size={16} /> Bookings
-              </LinkButton>
-              <LinkButton href="/employees" variant="secondary">
-                <Users size={16} /> Employees
-              </LinkButton>
-              <LinkButton href="/invoices" variant="secondary">
-                <FileText size={16} /> Invoices
-              </LinkButton>
-            </>
+          {can("bookings.callList") && (
+            <LinkButton href="/call-list" variant="secondary">
+              <PhoneCall size={16} /> Call customers ({s.pending})
+            </LinkButton>
+          )}
+          {can("bookings.assign") && (
+            <LinkButton href="/assignments" variant="secondary">
+              <UserCheck size={16} /> Assign employees ({s.confirmed})
+            </LinkButton>
+          )}
+          {can("invoices.print") && (
+            <LinkButton href="/invoices?status=generated" variant="secondary">
+              <FileText size={16} /> Print invoices
+            </LinkButton>
+          )}
+          {!can("bookings.callList") && can("bookings.view") && (
+            <LinkButton href="/bookings" variant="secondary">
+              <FileText size={16} /> Bookings
+            </LinkButton>
+          )}
+          {can("employees.view") && !can("bookings.assign") && (
+            <LinkButton href="/employees" variant="secondary">
+              <Users size={16} /> Employees
+            </LinkButton>
           )}
         </div>
       </div>
 
       {/* Row 1 */}
       <div className="grid gap-5 lg:grid-cols-12">
+        {showBookings && (
         <Card className="lg:col-span-5">
           <CardHeader title="Today's bookings" subtitle={`${active} active · ${s.ignored} ignored`} />
           <div className="grid h-[150px] grid-cols-4 grid-rows-2 gap-2 px-5 pb-5">
@@ -97,7 +104,9 @@ export default async function DashboardPage() {
             ))}
           </div>
         </Card>
+        )}
 
+        {showBookings && (
         <Card className="p-5 lg:col-span-3">
           <div className="text-[15px] font-semibold">Next 7 days</div>
           <div className="mt-2 flex items-end justify-between">
@@ -114,7 +123,9 @@ export default async function DashboardPage() {
             <Row label="Assigned" value={next7.reduce((a, w) => a + w.assigned, 0)} />
           </div>
         </Card>
+        )}
 
+        {showFree && (
         <Card className="p-5 lg:col-span-2">
           <div className="text-[15px] font-semibold">Free today</div>
           <div className="mt-2 text-3xl font-semibold">{d.freeToday}</div>
@@ -128,7 +139,9 @@ export default async function DashboardPage() {
             ))}
           </div>
         </Card>
+        )}
 
+        {showInvoices && (
         <Card className="p-5 lg:col-span-2">
           <div className="text-[15px] font-semibold">Invoices</div>
           <div className="mt-2 text-3xl font-semibold">{d.summary.invoicesWaitingToPrint.count}</div>
@@ -139,9 +152,11 @@ export default async function DashboardPage() {
             Open <ArrowRight size={12} />
           </Link>
         </Card>
+        )}
       </div>
 
       {/* Row 2: this month + 15-day outlook */}
+        {showBookings && (
       <div className="grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-4">
           <CardHeader title="This month" subtitle="Booking status mix" />
@@ -179,7 +194,7 @@ export default async function DashboardPage() {
                   </div>
                 </div>
               ))}
-              {(["pending", "confirmed", "assigned", "delivered"] as const).map((st) => (
+              {(["pending", "confirmed", "assigned", "in_service", "delivered"] as const).map((st) => (
                 <Heat key={st} label={MIX.find((m) => m.key === st)!.label} values={d.week.map((w) => w[st])} />
               ))}
               <div className="flex items-center pt-1 font-semibold text-ink">Total</div>
@@ -192,8 +207,10 @@ export default async function DashboardPage() {
           </div>
         </Card>
       </div>
+        )}
 
       {/* Row 3: recent activity (full width) */}
+        {showBookings && (
         <Card>
           <CardHeader title="Recent activity" subtitle="Latest status changes" />
           <div className="divide-y divide-indigo-100/60 px-5 pb-4">
@@ -210,6 +227,7 @@ export default async function DashboardPage() {
             ))}
           </div>
         </Card>
+        )}
     </div>
   );
 }

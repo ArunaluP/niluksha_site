@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, ne } from "drizzle-orm";
 import * as z from "zod";
+import { diff, noteActivity } from "@/lib/activity";
 import { db } from "@/db";
 import { packages } from "@/db/schema";
 import { AppError, NotFoundError } from "@/lib/errors";
@@ -72,7 +73,9 @@ export async function createPackage(input: z.infer<typeof PackageCreateSchema>) 
     const [res] = await tx.insert(packages).values({ ...input, isDefault: makeDefault });
     return res.insertId;
   });
-  return getPackage(id);
+  const row = await getPackage(id);
+  noteActivity({ summary: `Created package ${row.name} (${row.durationHours} h, Rs. ${row.price})`, entity: { type: "package", id: row.id, ref: row.name } });
+  return row;
 }
 
 export async function updatePackage(packageId: number, input: z.infer<typeof PackageUpdateSchema>) {
@@ -93,5 +96,11 @@ export async function updatePackage(packageId: number, input: z.infer<typeof Pac
     if (becomesDefault) await tx.update(packages).set({ isDefault: false }).where(ne(packages.id, packageId));
     if (Object.keys(input).length) await tx.update(packages).set(input).where(eq(packages.id, packageId));
   });
-  return getPackage(packageId);
+  const row = await getPackage(packageId);
+  noteActivity({
+    summary: `Edited package ${row.name}`,
+    entity: { type: "package", id: row.id, ref: row.name },
+    changes: diff(current, row, { name: "Name", durationHours: "Hours", price: "Price", description: "Description", isDefault: "Default", isActive: "Active" }),
+  });
+  return row;
 }

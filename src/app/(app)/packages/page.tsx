@@ -3,9 +3,10 @@ import { EntityFormButton, type FieldDef } from "@/components/app/entity-form";
 import { Card, EmptyState, money, PageHeader, StatusBadge, Table, Td, Th } from "@/components/ui";
 import { listPackages } from "@/features/packages/service";
 import { requirePermission } from "@/lib/dal";
+import { hasPermission } from "@/lib/permissions";
 import { createPackageAction, updatePackageAction } from "../_actions/records";
 
-export const metadata = { title: "Packages · Care Booking" };
+export const metadata = { title: "Packages · CareLink" };
 
 const FIELDS: FieldDef[] = [
   { name: "name", label: "Package name", required: true, full: true, placeholder: "e.g. Night shift 12 hours", maxLength: 80 },
@@ -17,7 +18,8 @@ const FIELDS: FieldDef[] = [
 ];
 
 export default async function PackagesPage() {
-  await requirePermission("managePackages");
+  const user = await requirePermission("packages.view", "packages.manage");
+  const canManage = hasPermission(user, "packages.manage");
   const list = await listPackages();
 
   return (
@@ -25,7 +27,7 @@ export default async function PackagesPage() {
       <PageHeader
         title="Packages"
         subtitle="Care packages offered when booking: hours (up to 24) and a fixed price. Changing a package doesn't change bookings already made."
-        actions={<EntityFormButton mode="create" title="Add package" fields={FIELDS} action={createPackageAction} success="Package added" buttonLabel="Add package" />}
+        actions={canManage && <EntityFormButton mode="create" title="Add package" fields={FIELDS} action={createPackageAction} success="Package added" buttonLabel="Add package" />}
       />
       <Card strong>
         {list.length === 0 ? (
@@ -68,6 +70,7 @@ export default async function PackagesPage() {
                     <StatusBadge status={p.isActive ? "active" : "inactive"} />
                   </Td>
                   <Td className="text-right">
+                    {canManage && (
                     <EntityFormButton
                       mode="edit"
                       title={`Edit ${p.name}`}
@@ -79,6 +82,7 @@ export default async function PackagesPage() {
                       buttonSize="sm"
                       buttonVariant="ghost"
                     />
+                    )}
                   </Td>
                 </tr>
               ))}

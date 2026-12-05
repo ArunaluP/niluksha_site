@@ -1,6 +1,7 @@
 import "server-only";
 import { and, count, desc, eq, like, or, type SQL } from "drizzle-orm";
 import * as z from "zod";
+import { diff, noteActivity } from "@/lib/activity";
 import { db } from "@/db";
 import { bookings, customers, employees, patients } from "@/db/schema";
 import type { CurrentUser } from "@/lib/dal";
@@ -205,7 +206,13 @@ export async function createCustomer(input: z.infer<typeof CustomerCreateSchema>
     }
     return res.insertId;
   });
-  return getCustomer(customerId);
+  const row = await getCustomer(customerId);
+  noteActivity({
+    action: "customers.manage",
+    summary: `Registered customer ${row.customerNo} ${row.fullName}${row.patients.length ? ` with ${row.patients.length} patient${row.patients.length > 1 ? "s" : ""}` : ""}`,
+    entity: { type: "customer", id: row.id, ref: row.customerNo },
+  });
+  return row;
 }
 
 export async function updateCustomer(customerId: number, input: z.infer<typeof CustomerUpdateSchema>) {
@@ -215,8 +222,43 @@ export async function updateCustomer(customerId: number, input: z.infer<typeof C
   const touchesWhatsapp = ["phone", "altPhone", "phoneWhatsapp", "altPhoneWhatsapp", "whatsappPhone"].some((k) => k in input);
   if (touchesWhatsapp && tickedPhoneHasNumber({ ...saved, ...input, phone: input.phone ?? saved.phone })) input = { ...input, whatsappPhone: null };
   if (Object.keys(input).length) await db.update(customers).set(input).where(eq(customers.id, customerId));
-  return getCustomer(customerId);
+  const row = await getCustomer(customerId);
+  noteActivity({
+    action: "customers.manage",
+    summary: `Edited customer ${row.customerNo} ${row.fullName}`,
+    entity: { type: "customer", id: row.id, ref: row.customerNo },
+    changes: diff(saved, row, CUSTOMER_FIELDS),
+  });
+  return row;
 }
+
+const CUSTOMER_FIELDS = {
+  title: "Title",
+  firstName: "First name",
+  middleName: "Middle name",
+  lastName: "Last name",
+  nic: "NIC",
+  dob: "Date of birth",
+  phone: "Phone",
+  altPhone: "Other phone",
+  whatsappPhone: "WhatsApp",
+  email: "Email",
+  address: "Address",
+  city: "City",
+  notes: "Notes",
+};
+const PATIENT_FIELDS = {
+  title: "Title",
+  firstName: "First name",
+  middleName: "Middle name",
+  lastName: "Last name",
+  gender: "Gender",
+  dob: "Date of birth",
+  relationship: "Relationship",
+  relationshipOther: "Relationship (other)",
+  address: "Address",
+  careNotes: "Care notes",
+};
 
 // ---------------------------------------------------------------- patients
 /**
@@ -249,12 +291,25 @@ export async function addPatient(customerId: number, input: z.infer<typeof Patie
     const [res] = await tx.insert(patients).values({ ...input, customerId, patientNo });
     return res.insertId;
   });
-  return getPatient(patientId);
+  const row = await getPatient(patientId);
+  noteActivity({
+    action: "customers.manage",
+    summary: `Added patient ${row.patientNo} ${row.fullName}`,
+    entity: { type: "patient", id: row.id, ref: row.patientNo },
+  });
+  return row;
 }
 
 export async function updatePatient(patientId: number, input: z.infer<typeof PatientUpdateSchema>) {
   const saved = await getPatient(patientId);
   input = withRelationshipOther(input, saved);
   if (Object.keys(input).length) await db.update(patients).set(input).where(eq(patients.id, patientId));
-  return getPatient(patientId);
+  const row = await getPatient(patientId);
+  noteActivity({
+    action: "customers.manage",
+    summary: `Edited patient ${row.patientNo} ${row.fullName}`,
+    entity: { type: "patient", id: row.id, ref: row.patientNo },
+    changes: diff(saved, row, PATIENT_FIELDS),
+  });
+  return row;
 }

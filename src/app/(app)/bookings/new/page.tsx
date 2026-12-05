@@ -7,10 +7,10 @@ import { today } from "@/lib/dates";
 import { listPackages } from "@/features/packages/service";
 import { BookingWizard } from "./booking-wizard";
 
-export const metadata = { title: "New booking · Care Booking" };
+export const metadata = { title: "New booking · CareLink" };
 
 export default async function NewBookingPage({ searchParams }: PageProps<"/bookings/new">) {
-  await requirePermission("createBooking");
+  await requirePermission("bookings.create");
   const sp = await searchParams;
   const customerId = Number(sp.customerId);
 

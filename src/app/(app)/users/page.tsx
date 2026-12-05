@@ -1,45 +1,37 @@
 import { asc } from "drizzle-orm";
-import { EntityFormButton, type FieldDef } from "@/components/app/entity-form";
-import { Avatar, Card, PageHeader, StatusBadge, Table, Td, Th, niceDateTime } from "@/components/ui";
+import { Lock, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { Avatar, Card, PageHeader, Pill, StatusBadge, Table, Td, Th, niceDateTime } from "@/components/ui";
+import { ActionButton } from "@/components/ui/client";
 import { db } from "@/db";
 import { branches } from "@/db/schema";
+import { roleOptions } from "@/features/roles/service";
 import { listUsers } from "@/features/users/service";
 import { requirePermission } from "@/lib/dal";
-import { ROLE_LABELS } from "@/lib/permissions";
-import { createUserAction, updateUserAction } from "../_actions/records";
+import { hasPermission } from "@/lib/permissions";
+import { unlockUserAction, updateUserAction } from "../_actions/access";
+import { ResetPasswordButton, UserFormButton } from "./user-forms";
 
-export const metadata = { title: "Users · Care Booking" };
+export const metadata = { title: "Users · CareLink" };
+
+/** Days since a date, for "unused account" hints. */
+const daysSince = (d: Date) => Math.floor((Date.now() - d.getTime()) / 86_400_000);
 
 export default async function UsersPage() {
-  const me = await requirePermission("manageUsers");
-  const [list, branchList] = await Promise.all([listUsers({}), db.select({ id: branches.id, name: branches.name }).from(branches).orderBy(asc(branches.name))]);
-
-  const fields: FieldDef[] = [
-    { name: "name", label: "Full name", required: true },
-    { name: "email", label: "Email (login)", type: "email", required: true },
-    {
-      name: "role",
-      label: "Role",
-      type: "select",
-      required: true,
-      options: [
-        { value: "admin", label: "Director — full access" },
-        { value: "call_center", label: "Call Center — daily bookings & invoices" },
-        { value: "branch_manager", label: "Branch Manager — new bookings + own branch" },
-      ],
-    },
-    { name: "branchId", label: "Branch", type: "select", numeric: true, options: branchList.map((b) => ({ value: String(b.id), label: b.name })), hint: "Required for Branch Managers" },
-    { name: "password", label: "Password", type: "password", required: true, createOnly: true, hint: "At least 8 characters" },
-    { name: "password", label: "New password", type: "password", editOnly: true, hint: "Leave empty to keep the current password" },
-    { name: "isActive", label: "Can log in (uncheck to disable the account)", type: "checkbox", editOnly: true, full: true },
-  ];
+  const me = await requirePermission("users.manage");
+  const [list, roles, branchList] = await Promise.all([
+    listUsers({}),
+    roleOptions(),
+    db.select({ id: branches.id, name: branches.name, isActive: branches.isActive }).from(branches).orderBy(asc(branches.name)),
+  ]);
+  const canRoles = hasPermission(me, "roles.manage");
 
   return (
     <div>
       <PageHeader
         title="Users"
-        subtitle="Staff logins and what each one can do"
-        actions={<EntityFormButton mode="create" title="Add user" fields={fields} initial={{ role: "call_center" }} action={createUserAction} success="User created" buttonLabel="Add user" />}
+        subtitle="Staff logins, their role and branches"
+        actions={<UserFormButton mode="create" roles={roles} branches={branchList} />}
       />
       <Card strong>
         <Table>
@@ -47,47 +39,87 @@ export default async function UsersPage() {
             <tr>
               <Th>User</Th>
               <Th>Role</Th>
-              <Th>Branch</Th>
+              <Th>Branches</Th>
               <Th>Last login</Th>
               <Th>Status</Th>
               <Th />
             </tr>
           </thead>
           <tbody>
-            {list.map((u) => (
-              <tr key={u.id} className="hover:bg-white/50">
-                <Td className="min-w-[230px]">
-                  <div className="flex items-center gap-2.5">
-                    <Avatar name={u.name} size="sm" />
-                    <div>
-                      <div className="font-medium">
-                        {u.name} {u.id === me.id && <span className="text-xs text-muted">(you)</span>}
+            {list.map((u) => {
+              const unused = !u.lastLoginAt || daysSince(u.lastLoginAt) > 30;
+              return (
+                <tr key={u.id} className="hover:bg-white/50">
+                  <Td className="min-w-[230px]">
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={u.name} size="sm" />
+                      <div>
+                        <div className="font-medium">
+                          {u.name} {u.id === me.id && <span className="text-xs text-muted">(you)</span>}
+                        </div>
+                        <div className="text-xs text-muted">{u.email}</div>
                       </div>
-                      <div className="text-xs text-muted">{u.email}</div>
                     </div>
-                  </div>
-                </Td>
-                <Td>{ROLE_LABELS[u.role]}</Td>
-                <Td>{u.branchName ?? "—"}</Td>
-                <Td className="whitespace-nowrap text-muted">{u.lastLoginAt ? niceDateTime(u.lastLoginAt) : "Never"}</Td>
-                <Td>
-                  <StatusBadge status={u.isActive ? "active" : "inactive"} />
-                </Td>
-                <Td className="text-right">
-                  <EntityFormButton
-                    mode="edit"
-                    title={`Edit ${u.name}`}
-                    fields={fields}
-                    initial={{ name: u.name, email: u.email, role: u.role, branchId: u.branchId ? String(u.branchId) : "", isActive: u.isActive }}
-                    extra={{ id: u.id }}
-                    action={updateUserAction}
-                    success="User updated"
-                    buttonSize="sm"
-                    buttonVariant="ghost"
-                  />
-                </Td>
-              </tr>
-            ))}
+                  </Td>
+                  <Td>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {u.isSuperAdmin && <ShieldCheck size={14} className="text-accent" />}
+                      {canRoles ? (
+                        <Link href={`/roles/${u.roleId}`} className="hover:text-accent hover:underline">
+                          {u.roleName}
+                        </Link>
+                      ) : (
+                        u.roleName
+                      )}
+                      {!u.roleActive && <Pill className="bg-rose-100/80 text-rose-700">role disabled</Pill>}
+                    </div>
+                  </Td>
+                  <Td className="max-w-[220px] text-muted">{u.isSuperAdmin ? "All" : u.branches.map((b) => b.name).join(", ") || "—"}</Td>
+                  <Td className="whitespace-nowrap">
+                    <div className={unused ? "text-amber-700" : "text-muted"}>{u.lastLoginAt ? niceDateTime(u.lastLoginAt) : "Never"}</div>
+                    {u.lastLoginAt && unused && <div className="text-[11px] text-amber-700/80">{daysSince(u.lastLoginAt)} days ago</div>}
+                  </Td>
+                  <Td>
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge status={u.isActive ? "active" : "inactive"} />
+                      {u.locked && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600" title={`Locked until ${niceDateTime(u.lockedUntil)}`}>
+                          <Lock size={11} /> Locked
+                        </span>
+                      )}
+                    </div>
+                  </Td>
+                  <Td className="text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                      {u.locked && (
+                        <ActionButton action={unlockUserAction} input={{ id: u.id }} variant="secondary" success={`${u.name} unlocked`}>
+                          Unlock
+                        </ActionButton>
+                      )}
+                      <ResetPasswordButton id={u.id} name={u.name} />
+                      {u.id !== me.id && (
+                        <ActionButton
+                          action={updateUserAction}
+                          input={{ id: u.id, isActive: !u.isActive }}
+                          variant="ghost"
+                          confirm={u.isActive ? `Disable ${u.name}? They are signed out and can't log in until enabled again. Nothing is deleted.` : undefined}
+                          success={u.isActive ? `${u.name} disabled` : `${u.name} enabled`}
+                        >
+                          {u.isActive ? "Disable" : "Enable"}
+                        </ActionButton>
+                      )}
+                      <UserFormButton
+                        mode="edit"
+                        roles={roles}
+                        branches={branchList}
+                        isSelf={u.id === me.id}
+                        user={{ id: u.id, name: u.name, email: u.email, roleId: u.roleId, branchIds: u.branches.map((b) => b.id), isActive: u.isActive }}
+                      />
+                    </div>
+                  </Td>
+                </tr>
+              );
+            })}
           </tbody>
         </Table>
       </Card>

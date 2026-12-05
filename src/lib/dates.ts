@@ -49,3 +49,8 @@ export function lkDayStartUtc(isoDate: string): string {
 export function utcDate(v: string | Date): Date {
   return v instanceof Date ? v : new Date(`${String(v).replace(" ", "T")}Z`);
 }
+
+/** 'HH:MM:SS' of a moment in Sri Lanka time (for TIME columns such as bookings.start_time). */
+export function lkTime(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(date);
+}

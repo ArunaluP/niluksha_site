@@ -6,15 +6,15 @@ import { linkSummary } from "@/features/invoices/links";
 import { getInvoice } from "@/features/invoices/service";
 import { requirePermission } from "@/lib/dal";
 import { NotFoundError } from "@/lib/errors";
-import { hasPermission } from "@/lib/permissions";
+import { canAccessBranch } from "@/lib/permissions";
 import { InvoiceToolbar } from "./invoice-toolbar";
 import { WhatsappShare } from "@/components/app/whatsapp-share";
 
-export const metadata = { title: "Invoice · Care Booking" };
+export const metadata = { title: "Invoice · CareLink" };
 
 /** Printable invoice: plain white A4 page (no glass), the app chrome is hidden when printing. */
 export default async function InvoicePage({ params }: PageProps<"/invoices/[id]">) {
-  const user = await requirePermission("viewInvoices");
+  const user = await requirePermission("invoices.view", "invoices.print", "invoices.whatsapp");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const inv = await getInvoice(id, user).catch((e) => {
@@ -31,8 +31,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         id={inv.id}
         invoiceNo={inv.invoiceNo}
         status={inv.status}
-        canPrint={hasPermission(user, "printInvoice")}
+        canPrint={canAccessBranch(user, "invoices.print", inv.branchId)}
         whatsapp={
+          canAccessBranch(user, "invoices.whatsapp", inv.branchId) && (
           <WhatsappShare
             kind="invoice"
             id={inv.id}
@@ -41,6 +42,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             number={whatsappNumberOf({ phone: inv.customerPhone, altPhone: inv.customerAltPhone, phoneWhatsapp: inv.phoneWhatsapp, altPhoneWhatsapp: inv.altPhoneWhatsapp, whatsappPhone: inv.whatsappPhone })}
             summary={{ ...links, activeUntil: links.activeUntil?.toISOString() ?? null, lastViewed: links.lastViewed?.toISOString() ?? null }}
           />
+          )
         }
       />
 

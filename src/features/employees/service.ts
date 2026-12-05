@@ -1,19 +1,20 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, like, lte, ne, notExists, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import * as z from "zod";
+import { diff, noteActivity } from "@/lib/activity";
 import { db, type Tx } from "@/db";
-import { ASSIGNABLE_DESIGNATIONS, bookings, branches, DESIGNATIONS, employeeLeaves, employeePhotos, employees, users } from "@/db/schema";
-import { DISTRICTS, DOCUMENTS, HEARD_FROM, PHOTO_MAX_BYTES } from "./registration";
+import { ASSIGNABLE_DESIGNATIONS, bookings, branches, DESIGNATIONS, employeeLeaves, employeePhotos, employees, users, bookingDays } from "@/db/schema";
+import { DISTRICTS, hasFullRules, HEARD_FROM, PHOTO_MAX_BYTES } from "./registration";
 import type { CurrentUser } from "@/lib/dal";
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors";
-import { branchScope, canAccessBranch } from "@/lib/permissions";
+import { branchesForAny, branchScope, canAccessBranch, type ScopedPermission } from "@/lib/permissions";
 import { checkAgainstNic } from "@/lib/nic-check";
 import { nextNumber } from "@/lib/sequences";
 import { id, isoDate, nullableAddress, nullableEmail, nullablePhone, optAddress, optEmail, optPhone, nameFields, nameFieldsUpdate, nullableBirthDate, nullableNic, optBirthDate, optNic, nullableText, optText, pageParams, pagination, personName, phone, type Paged } from "@/lib/validation";
 
 /** Booking statuses that keep an employee busy on that date. */
-export const BUSY_STATUSES = ["assigned", "delivered", "invoice_printed"] as const;
+export const BUSY_STATUSES = ["assigned", "in_service", "delivered", "invoice_printed"] as const;
 
 // ---------------------------------------------------------------- schemas
 /** "" → undefined (create) / null (update) so empty boxes are left out or cleared. */
@@ -31,7 +32,7 @@ const fileNo = z
 /** Webcam photo sent from the browser as a data URL (JPEG or PNG). */
 const photoDataUrl = z.string().regex(/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/, { error: "The photo could not be read. Take it again." });
 
-const docFlags = Object.fromEntries(DOCUMENTS.map((d) => [d.key, z.boolean().optional()])) as Record<(typeof DOCUMENTS)[number]["key"], z.ZodOptional<z.ZodBoolean>>;
+// Document ticks ("Documents received") are not sent: a document is ticked while it has an image (see ./documents.ts).
 
 /** Registration-form fields (create): all optional. */
 const registrationCreate = {
@@ -44,7 +45,6 @@ const registrationCreate = {
   guardianRelationship: optText(60),
   guardianAddress: optAddress,
   guardianPhone: optPhone,
-  ...docFlags,
   heardFrom: z.preprocess(emptyToUndef, z.enum(HEARD_FROM, { error: "Choose how they heard about us." }).optional()),
   referredBy: z.preprocess(emptyToUndef, id.optional()),
   /** true = the employee accepted the rules & declaration (recorded with the time and your login). */
@@ -63,7 +63,6 @@ const registrationUpdate = {
   guardianRelationship: nullableText(60),
   guardianAddress: nullableAddress,
   guardianPhone: nullablePhone,
-  ...docFlags,
   heardFrom: z.preprocess(emptyToNull, z.enum(HEARD_FROM, { error: "Choose how they heard about us." }).nullable().optional()),
   referredBy: z.preprocess(emptyToNull, id.nullable().optional()),
   rulesAgreed: z.boolean().optional(),
@@ -171,7 +170,7 @@ const detailColumns = {
 };
 
 export async function listEmployees(q: z.infer<typeof EmployeeListQuery>, user: CurrentUser): Promise<Paged<unknown>> {
-  const where: (SQL | undefined)[] = [branchScope(user, employees.branchId)];
+  const where: (SQL | undefined)[] = [branchScope(user, "employees.view", employees.branchId)];
   if (q.branchId) where.push(eq(employees.branchId, q.branchId));
   if (q.status) where.push(eq(employees.status, q.status));
   if (q.designation) where.push(eq(employees.designation, q.designation));
@@ -195,7 +194,14 @@ export async function listEmployees(q: z.infer<typeof EmployeeListQuery>, user: 
   return { items, total, page: q.page, pageSize: q.pageSize };
 }
 
-export async function getEmployee(employeeId: number, user: CurrentUser) {
+/** Employee permissions: each has its own branches. */
+type EmployeePermission = Extract<ScopedPermission, `employees.${string}`>;
+
+/**
+ * One employee. `permission` = what the caller is about to do (view, edit, print, leave, …);
+ * an employee outside that permission's branches → 404. Several = any of them.
+ */
+export async function getEmployee(employeeId: number, user: CurrentUser, permission: EmployeePermission | EmployeePermission[] = "employees.view") {
   const [row] = await db
     .select(detailColumns)
     .from(employees)
@@ -204,7 +210,8 @@ export async function getEmployee(employeeId: number, user: CurrentUser) {
     .leftJoin(referrer, eq(referrer.id, employees.referredBy))
     .leftJoin(users, eq(users.id, employees.rulesAgreedBy))
     .where(eq(employees.id, employeeId));
-  if (!row || !canAccessBranch(user, row.branchId)) throw new NotFoundError("Employee");
+  const perms = Array.isArray(permission) ? permission : [permission];
+  if (!row || !perms.some((p) => canAccessBranch(user, p, row.branchId))) throw new NotFoundError("Employee");
   return row;
 }
 
@@ -215,18 +222,18 @@ export async function getEmployeeDetail(employeeId: number, user: CurrentUser) {
   return { ...employee, leaves };
 }
 
-/** Employees that can be chosen as "referred by" (same branch scope as the list). */
+/** Employees that can be chosen as "referred by" (the branches the user may view / register / edit). */
 export async function listReferrers(user: CurrentUser) {
   return db
     .select({ id: employees.id, empNo: employees.empNo, fileNo: employees.fileNo, fullName: employees.fullName })
     .from(employees)
-    .where(branchScope(user, employees.branchId))
+    .where(branchScope(user, branchesForAny(user, ["employees.view", "employees.register", "employees.edit"]), employees.branchId))
     .orderBy(asc(employees.fullName));
 }
 
-/** The photo bytes, or null. Same branch rules as viewing the employee. */
+/** The photo bytes, or null. Same branch rules as viewing / editing / printing the employee. */
 export async function getEmployeePhoto(employeeId: number, user: CurrentUser) {
-  await getEmployee(employeeId, user);
+  await getEmployee(employeeId, user, ["employees.view", "employees.edit", "employees.print", "employees.register"]);
   const [p] = await db.select().from(employeePhotos).where(eq(employeePhotos.employeeId, employeeId));
   return p ?? null;
 }
@@ -259,8 +266,8 @@ async function checkReferrer(referredBy: number | null | undefined, selfId?: num
   if (!r) throw new AppError("The referring employee was not found.");
 }
 
-function checkBranchForManager(user: CurrentUser, branchId: number) {
-  if (!canAccessBranch(user, branchId)) throw new ForbiddenError("You can only manage employees of your own branch.");
+function checkBranchAllowed(user: CurrentUser, permission: EmployeePermission, branchId: number) {
+  if (!canAccessBranch(user, permission, branchId)) throw new ForbiddenError("You can't manage employees of that branch.");
 }
 
 async function checkBranchExists(branchId: number) {
@@ -270,7 +277,7 @@ async function checkBranchExists(branchId: number) {
 }
 
 export async function createEmployee(input: z.infer<typeof EmployeeCreateSchema>, user: CurrentUser) {
-  checkBranchForManager(user, input.branchId);
+  checkBranchAllowed(user, "employees.register", input.branchId);
   await checkBranchExists(input.branchId);
   const nicDob = checkAgainstNic(input);
   if (nicDob) input = { ...input, dob: nicDob };
@@ -288,15 +295,29 @@ export async function createEmployee(input: z.infer<typeof EmployeeCreateSchema>
     if (photo) await savePhoto(tx, res.insertId, photo);
     return res.insertId;
   });
-  return getEmployee(employeeId, user);
+  const row = await getEmployee(employeeId, user, "employees.register");
+  noteActivity({
+    summary: `Registered employee ${row.empNo} ${row.fullName} (${row.designation}) · ${row.branchName}`,
+    entity: { type: "employee", id: row.id, ref: row.empNo },
+    branchId: row.branchId,
+  });
+  return row;
 }
 
+/** "altPhone" → "Alt phone" (labels for the Activity log). */
+const humanize = (key: string) =>
+  key
+    .replace(/Id$/, "")
+    .replace(/([A-Z])/g, " $1")
+    .replace(/^./, (c) => c.toUpperCase())
+    .trim();
+
 export async function updateEmployee(employeeId: number, input: z.infer<typeof EmployeeUpdateSchema>, user: CurrentUser) {
-  const saved = await getEmployee(employeeId, user);
+  const saved = await getEmployee(employeeId, user, "employees.edit");
   const nicDob = checkAgainstNic(input, saved);
   if (nicDob) input = { ...input, dob: nicDob };
   if (input.branchId) {
-    checkBranchForManager(user, input.branchId);
+    checkBranchAllowed(user, "employees.edit", input.branchId);
     await checkBranchExists(input.branchId);
   }
   const { photo, rulesAgreed, ...fields } = input;
@@ -306,19 +327,37 @@ export async function updateEmployee(employeeId: number, input: z.infer<typeof E
   if (photo) decodePhoto(photo);
 
   const set: Partial<typeof employees.$inferInsert> = { ...fields };
-  if (rulesAgreed === true && !saved.rulesAgreedAt) Object.assign(set, { rulesAgreedAt: new Date(), rulesAgreedBy: user.id });
-  if (rulesAgreed === false) Object.assign(set, { rulesAgreedAt: null, rulesAgreedBy: null });
+  // Caregivers agree to 6 rules, other types to 3: a change between them needs a new agreement.
+  const ruleSetChanged = fields.designation !== undefined && hasFullRules(fields.designation) !== hasFullRules(saved.designation);
+  if (rulesAgreed === true && (!saved.rulesAgreedAt || ruleSetChanged)) Object.assign(set, { rulesAgreedAt: new Date(), rulesAgreedBy: user.id });
+  if (rulesAgreed === false || (ruleSetChanged && rulesAgreed !== true)) Object.assign(set, { rulesAgreedAt: null, rulesAgreedBy: null });
 
   await db.transaction(async (tx) => {
     if (Object.keys(set).length) await tx.update(employees).set(set).where(eq(employees.id, employeeId));
     if (photo !== undefined) await savePhoto(tx, employeeId, photo);
   });
-  return getEmployee(employeeId, user);
+  const row = await getEmployee(employeeId, user, "employees.edit");
+  // Every saved field (branch shown by name); the photo is noted without its data.
+  const labels: Record<string, string> = Object.fromEntries(
+    Object.keys(set)
+      .filter((k) => k !== "branchId" && k !== "rulesAgreedBy")
+      .map((k) => [k, humanize(k)]),
+  );
+  if ("branchId" in set) labels.branchName = "Branch";
+  const changes = diff(saved, row, labels);
+  if (photo !== undefined) changes.push({ field: "photo", label: "Photo", from: null, to: photo ? "new photo" : "removed" });
+  noteActivity({
+    summary: `${saved.status !== row.status ? (row.status === "active" ? "Activated" : "Deactivated") : "Edited"} employee ${row.empNo} ${row.fullName}`,
+    entity: { type: "employee", id: row.id, ref: row.empNo },
+    changes,
+    branchId: row.branchId,
+  });
+  return row;
 }
 
 // ---------------------------------------------------------------- leave
 export async function listLeaves(employeeId: number, user: CurrentUser) {
-  await getEmployee(employeeId, user);
+  await getEmployee(employeeId, user, ["employees.view", "employees.leave"]);
   return db
     .select()
     .from(employeeLeaves)
@@ -327,7 +366,7 @@ export async function listLeaves(employeeId: number, user: CurrentUser) {
 }
 
 export async function addLeave(employeeId: number, input: z.infer<typeof LeaveCreateSchema>, user: CurrentUser) {
-  await getEmployee(employeeId, user);
+  const emp = await getEmployee(employeeId, user, "employees.leave");
 
   // Don't allow leave over days the employee is already booked.
   const clash = await db
@@ -350,14 +389,24 @@ export async function addLeave(employeeId: number, input: z.infer<typeof LeaveCr
 
   const [res] = await db.insert(employeeLeaves).values({ ...input, employeeId, createdBy: user.id });
   const [row] = await db.select().from(employeeLeaves).where(eq(employeeLeaves.id, res.insertId));
+  noteActivity({
+    summary: `Recorded leave for ${emp.empNo} ${emp.fullName}: ${input.fromDate === input.toDate ? input.fromDate : `${input.fromDate} to ${input.toDate}`}${input.reason ? ` (${input.reason})` : ""}`,
+    entity: { type: "employee", id: emp.id, ref: emp.empNo },
+    branchId: emp.branchId,
+  });
   return row;
 }
 
 export async function deleteLeave(leaveId: number, user: CurrentUser) {
   const [leave] = await db.select().from(employeeLeaves).where(eq(employeeLeaves.id, leaveId));
   if (!leave) throw new NotFoundError("Leave record");
-  await getEmployee(leave.employeeId, user); // branch check
+  const emp = await getEmployee(leave.employeeId, user, "employees.leave"); // branch check
   await db.delete(employeeLeaves).where(eq(employeeLeaves.id, leaveId));
+  noteActivity({
+    summary: `Removed leave of ${emp.empNo} ${emp.fullName}: ${leave.fromDate === leave.toDate ? leave.fromDate : `${leave.fromDate} to ${leave.toDate}`}`,
+    entity: { type: "employee", id: emp.id, ref: emp.empNo },
+    branchId: emp.branchId,
+  });
   return { deleted: true, id: leaveId };
 }
 
@@ -371,7 +420,8 @@ export async function deleteLeave(leaveId: number, user: CurrentUser) {
  * no leave and no other active booking on any of those days.
  * `excludeBookingId`: ignore this booking (when changing its own days).
  */
-export async function listAvailableEmployees(date: string, branchId?: number, to: string = date, excludeBookingId?: number) {
+/** Free assignable employees for the dates; `branchIds` limits them to those branches (undefined = all). */
+export async function listAvailableEmployees(date: string, branchIds?: number[], to: string = date, excludeBookingId?: number) {
   return db
     .select({
       id: employees.id,
@@ -390,7 +440,7 @@ export async function listAvailableEmployees(date: string, branchId?: number, to
         eq(employees.status, "active"),
         inArray(employees.designation, [...ASSIGNABLE_DESIGNATIONS]),
         eq(branches.isActive, true),
-        branchId ? eq(employees.branchId, branchId) : undefined,
+        branchIds ? (branchIds.length ? inArray(employees.branchId, branchIds) : sql`1 = 0`) : undefined,
         notExists(
           db
             .select({ one: employeeLeaves.id })
@@ -414,6 +464,20 @@ export async function listAvailableEmployees(date: string, branchId?: number, to
                 gte(bookings.endDate, date),
                 inArray(bookings.status, [...BUSY_STATUSES]),
                 excludeBookingId ? ne(bookings.id, excludeBookingId) : undefined,
+              ),
+            ),
+        ),
+        // days already worked on another booking (after a change of caregiver)
+        notExists(
+          db
+            .select({ one: bookingDays.bookingId })
+            .from(bookingDays)
+            .where(
+              and(
+                eq(bookingDays.employeeId, employees.id),
+                lte(bookingDays.serviceDate, to),
+                gte(bookingDays.serviceDate, date),
+                excludeBookingId ? ne(bookingDays.bookingId, excludeBookingId) : undefined,
               ),
             ),
         ),
@@ -468,5 +532,20 @@ export async function assertEmployeeCanWork(employeeId: number, date: string, to
     const when = busy.serviceDate === busy.endDate ? busy.serviceDate : `${busy.serviceDate} to ${busy.endDate}`;
     throw new ConflictError(`${emp.fullName} is already booked on ${busy.bookingNo} (${when}).`);
   }
+  // Days already worked on another booking (whose caregiver was changed afterwards).
+  const [worked] = await q
+    .select({ bookingNo: bookings.bookingNo, serviceDate: bookingDays.serviceDate })
+    .from(bookingDays)
+    .innerJoin(bookings, eq(bookings.id, bookingDays.bookingId))
+    .where(
+      and(
+        eq(bookingDays.employeeId, employeeId),
+        lte(bookingDays.serviceDate, to),
+        gte(bookingDays.serviceDate, date),
+        opts.excludeBookingId ? ne(bookingDays.bookingId, opts.excludeBookingId) : undefined,
+      ),
+    )
+    .limit(1);
+  if (worked) throw new ConflictError(`${emp.fullName} already works on ${worked.bookingNo} on ${worked.serviceDate}.`);
   return emp;
 }

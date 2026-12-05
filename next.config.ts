@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   // Internal staff app: every page depends on the logged-in user, so pages are
   // rendered per request (classic dynamic rendering). Cache Components is off.
   cacheComponents: false,
+  // `npm run build:iis` → self-contained build for Windows / IIS hosting (SmarterASP.NET),
+  // packed into deploy-iis/ by scripts/pack-iis.mjs. A normal `npm run build` is unchanged.
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // Lets the dev server (npm run dev) be opened through an ngrok link.
   allowedDevOrigins: ["*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app", "*.ngrok.dev", "*.ngrok.io"],
   // Invoice / booking links sent on WhatsApp: never indexed, cached or leaked to other sites.

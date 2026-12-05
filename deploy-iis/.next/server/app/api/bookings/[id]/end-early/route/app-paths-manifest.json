@@ -1,0 +1,3 @@
+{
+  "/api/bookings/[id]/end-early/route": "app/api/bookings/[id]/end-early/route.js"
+}

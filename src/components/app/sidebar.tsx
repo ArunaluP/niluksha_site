@@ -1,15 +1,16 @@
 "use client";
 
-import { HeartPulse, LogOut, PanelLeft, Search } from "lucide-react";
+import { LogOut, PanelLeft, Search } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Avatar, cn } from "@/components/ui";
 import { NavLink } from "@/components/ui/client";
+import carelinkLogo from "@/assets/brand/carelink-logo.png";
+import carelinkMark from "@/assets/brand/carelink-mark.png";
 import { QuickSearch, type SearchPage } from "./quick-search";
 import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
 export type SidebarItem = { href: string; label: string; icon: ReactNode; exact?: boolean };
 export type SidebarGroup = { title: string; items: SidebarItem[] };
-
 
 /**
  * The left menu. Collapses to icons only (button next to the company name, or Ctrl+B),
@@ -70,26 +71,19 @@ export function Sidebar({
         {/* Brand + collapse button */}
         {collapsed ? (
           <div className="flex flex-col items-center gap-2 px-3 pt-5 pb-3">
-            <button
-              onClick={toggle}
-              title={`${brand} — expand menu (Ctrl+B)`}
-              aria-label="Expand menu"
-              className="group relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#6658f5] to-[#a78bfa] text-white shadow-md"
-            >
-              <HeartPulse size={18} className="transition group-hover:opacity-0" />
-              <PanelLeft size={17} className="absolute opacity-0 transition group-hover:opacity-100" />
+            <button onClick={toggle} title={`${brand} — expand menu (Ctrl+B)`} aria-label="Expand menu" className="group rounded-xl">
+              <span className="relative flex h-10 w-10 items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={carelinkMark.src} alt="CareLink" className="h-10 w-10 object-contain transition group-hover:opacity-0" />
+                <PanelLeft size={17} className="absolute text-accent opacity-0 transition group-hover:opacity-100" />
+              </span>
             </button>
           </div>
         ) : (
           <div className="flex items-center gap-2.5 pt-5 pr-3 pb-3 pl-4">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#6658f5] to-[#a78bfa] text-white shadow-md">
-              <HeartPulse size={18} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="line-clamp-2 text-[13px] font-semibold leading-tight" title={brand}>
-                {brand}
-              </div>
-              <div className="text-[11px] text-muted">Care booking system</div>
+            <div className="min-w-0 flex-1" title={brand}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={carelinkLogo.src} alt="CareLink" className="h-auto w-full max-w-[160px] object-contain" />
             </div>
             <button
               onClick={toggle}

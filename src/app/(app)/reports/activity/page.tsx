@@ -1,31 +1,24 @@
 import { ArrowLeft, BarChart3, X } from "lucide-react";
 import Link from "next/link";
 import { Pager, Tabs, withParams } from "@/components/app/list-tools";
-import { Button, Card, CardHeader, cn, EmptyState, money, niceDate, niceTime, PageHeader, Select, StatusBadge, Table, Td, Th } from "@/components/ui";
-import { listBranches } from "@/features/branches/service";
-import { EVENT_LABELS, stepsLabel, type EventKey } from "@/features/reports/events";
+import { Button, Card, CardHeader, cn, EmptyState, niceDate, niceTime, PageHeader, Select, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { EVENT_LABELS, type EventKey } from "@/features/reports/events";
 import { getActivityReport, ReportQuery, type ActivityEvent } from "@/features/reports/service";
 import { requirePermission } from "@/lib/dal";
 import { addDays, toIsoDate, today } from "@/lib/dates";
 import { getSettings } from "@/lib/settings";
 import { Suspense } from "react";
+import { Building2, DonutCard, Package, StateCards } from "./overview";
 import { JourneyPanel, JourneyRow } from "./journey-panel";
 import { AutoPrint, PrintButton } from "./print-tools";
 import { ExportButton } from "../export-button";
 import { driveInfoFor } from "@/features/drive/service";
+import { activePeriod, periodParam } from "../period-filter";
+import { reportBranchOptions } from "@/features/reports/branch-choice";
 
-export const metadata = { title: "Customer Reports · Care Booking" };
+export const metadata = { title: "Customer Reports · CareLink" };
 
 /** The count cards. "Assigned" also counts reassignments (and its filter shows both). */
-const CARDS: { key: EventKey; label: string; cls: string }[] = [
-  { key: "created", label: "New bookings", cls: "text-amber-700" },
-  { key: "confirmed", label: "Confirmed", cls: "text-sky-700" },
-  { key: "ignored", label: "Ignored", cls: "text-rose-700" },
-  { key: "assigned", label: "Assigned", cls: "text-violet-700" },
-  { key: "unassigned", label: "Unassigned", cls: "text-orange-700" },
-  { key: "delivered", label: "Delivered", cls: "text-emerald-700" },
-  { key: "invoice_printed", label: "Invoices printed", cls: "text-slate-700" },
-];
 
 const EVENT_PILL: Record<EventKey, string> = {
   created: "bg-amber-100/80 text-amber-800 border-amber-200",
@@ -34,6 +27,7 @@ const EVENT_PILL: Record<EventKey, string> = {
   assigned: "bg-violet-100/80 text-violet-800 border-violet-200",
   reassigned: "bg-fuchsia-100/80 text-fuchsia-800 border-fuchsia-200",
   unassigned: "bg-orange-100/80 text-orange-800 border-orange-200",
+  started: "bg-teal-100/80 text-teal-800 border-teal-200",
   delivered: "bg-emerald-100/80 text-emerald-800 border-emerald-200",
   invoice_printed: "bg-slate-100/90 text-slate-700 border-slate-200",
 };
@@ -55,19 +49,18 @@ function presets() {
 }
 
 export default async function ReportsPage({ searchParams }: PageProps<"/reports/activity">) {
-  const user = await requirePermission("viewReports");
+  const user = await requirePermission("reports.view");
   const raw = Object.fromEntries(Object.entries(await searchParams).filter(([, v]) => typeof v === "string" && v !== "")) as Record<string, string>;
   const printMode = raw.print === "1";
-  const isDirector = user.role === "admin";
 
   const parsed = ReportQuery.safeParse(raw);
   const error = parsed.success ? null : (parsed.error.issues[0]?.message ?? "Invalid filters.");
   const q = parsed.success ? parsed.data : ReportQuery.parse({});
 
-  const [r, settings, branchList, drive] = await Promise.all([
+  const [r, settings, pick, drive] = await Promise.all([
     getActivityReport(user, q, { all: printMode }),
     getSettings(),
-    isDirector ? listBranches({}) : Promise.resolve([]),
+    reportBranchOptions(user),
     driveInfoFor(user),
   ]);
 
@@ -76,15 +69,15 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports/
     from: q.from,
     to: q.to,
     event: q.event,
-    branchId: isDirector && q.branchId ? String(q.branchId) : undefined,
+    branchId: pick.canPick && q.branchId ? String(q.branchId) : undefined,
     custom: raw.custom === "1" ? "1" : undefined,
+    period: periodParam(raw.period),
   };
-  const branchName = isDirector && q.branchId ? branchList.find((b) => b.id === q.branchId)?.name : undefined;
+  const branchName = q.branchId ? pick.branches.find((b) => b.id === q.branchId)?.name : undefined;
   const single = q.from === q.to;
   const PRESETS = presets();
-  const activePreset = raw.custom === "1" ? "custom" : (PRESETS.find((p) => p.from === q.from && p.to === q.to)?.key ?? "custom");
-  const assignedTotal = r.counts.assigned + r.counts.reassigned;
-  const subtitle = `${r.period.label}${branchName ? ` · ${branchName}` : user.role === "branch_manager" ? " · your branch" : ""}`;
+  const activePreset = activePeriod(PRESETS, { from: q.from, to: q.to, period: base.period, custom: raw.custom === "1" });
+  const subtitle = `${r.period.label}${branchName ? ` · ${branchName}` : pick.limited ? " · your branches" : ""}`;
   // Where "← Back to Reports" on a booking page returns to: these filters + this page.
   const backHref = withParams("/reports/activity", base, { page: r.page > 1 ? r.page : undefined });
 
@@ -125,7 +118,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports/
           actions={
             <>
               <PrintButton href={printMode ? undefined : withParams("/reports/activity", base, { print: "1" })} />
-<ExportButton report="activity" filters={{ from: q.from, to: q.to, event: q.event, branchId: base.branchId }} drive={drive} />
+{(drive.canDownload || drive.canSave) && <ExportButton report="activity" filters={{ from: q.from, to: q.to, event: q.event, branchId: base.branchId }} drive={drive} />}
             </>
           }
         />
@@ -138,30 +131,31 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports/
         <Card strong className="no-print flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <Tabs
             items={[
-              ...PRESETS.map((p) => ({ href: withParams("/reports/activity", base, { from: p.from, to: p.to, page: undefined, custom: undefined }), label: p.label, active: activePreset === p.key })),
-              { href: withParams("/reports/activity", base, { custom: "1" }), label: "Custom", active: activePreset === "custom" },
+              ...PRESETS.map((p) => ({ href: withParams("/reports/activity", base, { from: p.from, to: p.to, period: p.key, page: undefined, custom: undefined }), label: p.label, active: activePreset === p.key })),
+              { href: withParams("/reports/activity", base, { custom: "1", period: undefined }), label: "Custom", active: activePreset === "custom" },
             ]}
           />
-          {(activePreset === "custom" || isDirector) && (
+          {(activePreset === "custom" || pick.canPick) && (
             <form action="/reports/activity" className="flex flex-wrap items-center gap-2">
               {q.event && <input type="hidden" name="event" value={q.event} />}
               {activePreset === "custom" ? (
                 <>
-                  <input type="hidden" name="custom" value="1" />
-                  <input type="date" name="from" defaultValue={q.from} max={today()} className="field w-auto py-1.5" title="From date" aria-label="From date" />
+                  <input key="custom" type="hidden" name="custom" value="1" />
+                  <input key="from-date" type="date" name="from" defaultValue={q.from} max={today()} className="field w-auto py-1.5" title="From date" aria-label="From date" />
                   <span className="text-xs text-muted">to</span>
-                  <input type="date" name="to" defaultValue={q.to} max={today()} className="field w-auto py-1.5" title="To date" aria-label="To date" />
+                  <input key="to-date" type="date" name="to" defaultValue={q.to} max={today()} className="field w-auto py-1.5" title="To date" aria-label="To date" />
                 </>
               ) : (
                 <>
-                  <input type="hidden" name="from" value={q.from} />
-                  <input type="hidden" name="to" value={q.to} />
+                  <input key="from-hidden" type="hidden" name="from" value={q.from} />
+                  <input key="to-hidden" type="hidden" name="to" value={q.to} />
+                  {base.period && <input key="period-hidden" type="hidden" name="period" value={base.period} />}
                 </>
               )}
-              {isDirector && (
+              {pick.canPick && (
                 <Select name="branchId" defaultValue={base.branchId ?? ""} className="w-auto py-1.5" aria-label="Branch">
                   <option value="">All branches</option>
-                  {branchList.map((b) => (
+                  {pick.branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
                     </option>
@@ -176,101 +170,29 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports/
         </Card>
       )}
 
-      {/* Count cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7 print:grid-cols-7">
-        {CARDS.map((c) => {
-          const n = c.key === "assigned" ? assignedTotal : r.counts[c.key];
-          const active = q.event === c.key;
-          return (
-            <Link
-              key={c.key}
-              href={withParams("/reports/activity", base, { event: active ? undefined : c.key, page: undefined })}
-              className={cn(
-                "glass break-inside-avoid px-4 py-3 transition hover:bg-white/80",
-                active && "ring-2 ring-accent/70 bg-white/80",
-              )}
-            >
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">{c.label}</div>
-              <div className={cn("mt-1 text-2xl font-semibold", c.cls)}>{n}</div>
-              {c.key === "assigned" && r.counts.reassigned > 0 && <div className="text-[11px] text-muted">incl. {r.counts.reassigned} reassigned</div>}
-            </Link>
-          );
-        })}
-      </div>
-
-      {/* Money */}
-      <div className="grid gap-3 md:grid-cols-2 print:grid-cols-2">
-        <Card className="break-inside-avoid px-5 py-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Delivered value</div>
-          <div className="mt-1 text-xl font-semibold text-emerald-700">
-            {money(r.money.delivered.value)} <span className="text-sm font-normal text-muted">· {r.money.delivered.count} {r.money.delivered.count === 1 ? "session" : "sessions"}</span>
-          </div>
-        </Card>
-        <Card className="break-inside-avoid px-5 py-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Invoices printed value</div>
-          <div className="mt-1 text-xl font-semibold text-slate-800">
-            {money(r.money.invoicesPrinted.value)}{" "}
-            <span className="text-sm font-normal text-muted">
-              · {r.money.invoicesPrinted.count} {r.money.invoicesPrinted.count === 1 ? "invoice" : "invoices"}
-            </span>
-          </div>
-        </Card>
-      </div>
-
-      {/* Breakdowns of delivered sessions */}
-      <div className="grid gap-3 md:grid-cols-2 print:grid-cols-2">
-        <Card className="break-inside-avoid">
-          <CardHeader title="Delivered by branch" subtitle="Sessions delivered in this period" />
-          {r.byBranch.length === 0 ? (
-            <p className="px-5 pb-5 text-sm text-muted">No sessions delivered.</p>
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Branch</Th>
-                  <Th className="text-right">Sessions</Th>
-                  <Th className="text-right">Value</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {r.byBranch.map((b) => (
-                  <tr key={b.branchId ?? "none"}>
-                    <Td>{b.branchName ?? "—"}</Td>
-                    <Td className="text-right">{b.sessions}</Td>
-                    <Td className="whitespace-nowrap text-right font-medium">{money(b.value)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </Card>
-        <Card className="break-inside-avoid">
-          <CardHeader title="Delivered by package" subtitle="Package name and hours as booked" />
-          {r.byPackage.length === 0 ? (
-            <p className="px-5 pb-5 text-sm text-muted">No sessions delivered.</p>
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Package</Th>
-                  <Th className="text-right">Hours</Th>
-                  <Th className="text-right">Sessions</Th>
-                  <Th className="text-right">Value</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {r.byPackage.map((p) => (
-                  <tr key={`${p.packageName}-${p.durationHours}`}>
-                    <Td>{p.packageName ?? "—"}</Td>
-                    <Td className="text-right">{p.durationHours}</Td>
-                    <Td className="text-right">{p.sessions}</Td>
-                    <Td className="whitespace-nowrap text-right font-medium">{money(p.value)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </Card>
+      {/* One row: 8 step cards (number, line, change vs the period before; click = filter the list)
+          + 2 donuts of delivered sessions (by branch, by package) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-[repeat(8,minmax(0,1fr))_repeat(2,minmax(0,2.3fr))] print:grid-cols-[repeat(8,minmax(0,1fr))_repeat(2,minmax(0,2.3fr))]">
+        <StateCards
+          counts={r.counts}
+          previous={r.previous.counts}
+          series={r.trend.series}
+          active={q.event ?? null}
+          hrefFor={(key) => withParams("/reports/activity", base, { event: q.event === key ? undefined : key, page: undefined })}
+          vs={r.period.days === 1 ? "on the day before" : `in the ${r.period.days} days before`}
+        />
+        <DonutCard
+          title="By branch"
+          subtitle="Delivered sessions"
+          icon={Building2}
+          items={r.byBranch.map((b) => ({ label: b.branchName ?? "No branch", sessions: b.sessions, value: b.value }))}
+        />
+        <DonutCard
+          title="By package"
+          subtitle="Delivered sessions"
+          icon={Package}
+          items={r.byPackage.map((p) => ({ label: `${p.packageName ?? "—"} · ${p.durationHours} h`, sessions: p.sessions, value: p.value }))}
+        />
       </div>
 
       {/* Event list */}
@@ -290,7 +212,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports/
           <EmptyState icon={<BarChart3 size={22} />} title="Nothing happened in this period" text="Try another period, event type or branch." />
         ) : (
           <>
-            <Table>
+            <Table className="[&_td]:py-2">
               <thead>
                 <tr>
                   <Th>{single ? "Time" : "Date / time"}</Th>
@@ -328,7 +250,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports/
 
 function EventRow({ e, single, backHref, clickable }: { e: ActivityEvent; single: boolean; backHref: string; clickable: boolean }) {
   const at = new Date(e.at);
-  const cls = "break-inside-avoid align-top transition hover:bg-white/50";
+  const cls = "break-inside-avoid align-middle transition hover:bg-white/50";
   const cells = <EventCells e={e} at={at} single={single} backHref={backHref} />;
   return clickable ? (
     <JourneyRow bookingNo={e.bookingNo} className={cls}>
@@ -355,22 +277,17 @@ function EventCells({ e, at, single, backHref }: { e: ActivityEvent; at: Date; s
           </span>
         )}
         {(e.event === "delivered" || e.event === "invoice_printed") && e.invoiceNo && <div className="mt-1 text-xs text-muted">{e.invoiceNo}</div>}
-        {e.steps.length > 1 && (
-          <div className="mt-1 max-w-[220px] whitespace-normal text-[11px] leading-snug text-muted" title="Steps in this period">
-            {stepsLabel(e.steps)}
-          </div>
-        )}
       </Td>
       <Td className="whitespace-nowrap">
         <Link href={`/bookings/${e.bookingNo}?from=reports&back=${encodeURIComponent(backHref)}`} className="font-semibold text-accent hover:underline">
           {e.bookingNo}
         </Link>
       </Td>
-      <Td className="min-w-[150px]">
+      <Td className="whitespace-nowrap">
         <div className="font-medium">{e.customerName}</div>
         <div className="text-xs text-muted">{e.customerPhone}</div>
       </Td>
-      <Td className="min-w-[130px]">{e.patientName}</Td>
+      <Td className="whitespace-nowrap">{e.patientName}</Td>
       <Td className="whitespace-nowrap">
         <div>
           {niceDate(e.serviceDate)} · {niceTime(e.startTime)}
@@ -379,7 +296,7 @@ function EventCells({ e, at, single, backHref }: { e: ActivityEvent; at: Date; s
           {e.packageName ?? "—"} · {e.durationHours} h
         </div>
       </Td>
-      <Td className="min-w-[130px]">
+      <Td className="whitespace-nowrap">
         {e.branchName || e.employeeName ? (
           <>
             <div>{e.branchName ?? "—"}</div>
@@ -393,7 +310,10 @@ function EventCells({ e, at, single, backHref }: { e: ActivityEvent; at: Date; s
         <StatusBadge status={e.status} />
       </Td>
       <Td className="whitespace-nowrap">{e.doneBy}</Td>
-      <Td className="min-w-[140px] text-xs text-muted">{e.note ?? ""}</Td>
+      {/* one line; the full note shows on hover (and in Print / Excel) */}
+      <Td className="max-w-[220px] truncate text-xs text-muted print:max-w-none print:whitespace-normal">
+        <span title={e.note ?? undefined}>{e.note ?? ""}</span>
+      </Td>
     </>
   );
 }

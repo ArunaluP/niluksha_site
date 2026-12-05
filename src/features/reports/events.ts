@@ -11,11 +11,11 @@
  */
 import type { BookingStatus } from "@/db/schema";
 
-export const EVENT_KEYS = ["created", "confirmed", "ignored", "assigned", "reassigned", "unassigned", "delivered", "invoice_printed"] as const;
+export const EVENT_KEYS = ["created", "confirmed", "ignored", "assigned", "reassigned", "unassigned", "started", "delivered", "invoice_printed"] as const;
 export type EventKey = (typeof EVENT_KEYS)[number];
 
-/** from: a status, null (= no previous status, i.e. a new booking) or "any". */
-export type EventRule = { key: EventKey; label: string; short: string; from: BookingStatus | null | "any"; to: BookingStatus };
+/** from: a status (or several), null (= no previous status, i.e. a new booking) or "any". */
+export type EventRule = { key: EventKey; label: string; short: string; from: BookingStatus | readonly BookingStatus[] | null | "any"; to: BookingStatus };
 
 export const EVENT_RULES: readonly EventRule[] = [
   { key: "created", label: "New booking", short: "New", from: null, to: "pending" },
@@ -23,10 +23,19 @@ export const EVENT_RULES: readonly EventRule[] = [
   { key: "ignored", label: "Ignored", short: "Ignored", from: "any", to: "ignored" },
   { key: "assigned", label: "Assigned", short: "Assigned", from: "confirmed", to: "assigned" },
   { key: "reassigned", label: "Reassigned", short: "Reassigned", from: "assigned", to: "assigned" },
+  { key: "reassigned", label: "Reassigned", short: "Reassigned", from: "in_service", to: "in_service" },
   { key: "unassigned", label: "Unassigned", short: "Unassigned", from: "assigned", to: "confirmed" },
-  { key: "delivered", label: "Delivered (invoice created)", short: "Delivered", from: "assigned", to: "delivered" },
+  { key: "started", label: "Care started (first days delivered)", short: "Started", from: "assigned", to: "in_service" },
+  { key: "delivered", label: "Delivered (invoice created)", short: "Delivered", from: ["assigned", "in_service"], to: "delivered" },
   { key: "invoice_printed", label: "Invoice printed", short: "Invoice printed", from: "delivered", to: "invoice_printed" },
 ];
+
+/** Does a log row's previous status match the rule? */
+export function fromMatches(rule: EventRule, from: BookingStatus | null) {
+  if (rule.from === "any") return true;
+  if (Array.isArray(rule.from)) return from !== null && rule.from.includes(from);
+  return rule.from === from;
+}
 
 export const EVENT_LABELS = Object.fromEntries(EVENT_RULES.map((r) => [r.key, r.label])) as Record<EventKey, string>;
 export const EVENT_SHORT = Object.fromEntries(EVENT_RULES.map((r) => [r.key, r.short])) as Record<EventKey, string>;
@@ -38,7 +47,7 @@ export function stepsLabel(steps: (EventKey | null)[]) {
 
 /** (from → to) → event key, or null for a combination the life cycle never produces. */
 export function classifyEvent(from: BookingStatus | null, to: BookingStatus): EventKey | null {
-  const rule = EVENT_RULES.find((r) => r.to === to && (r.from === "any" || r.from === from));
+  const rule = EVENT_RULES.find((r) => r.to === to && fromMatches(r, from));
   return rule?.key ?? null;
 }
 

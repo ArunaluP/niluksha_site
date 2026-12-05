@@ -1,11 +1,12 @@
 import "server-only";
 import { and, count, desc, eq, gte, like, lte, or, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
+import { noteActivity } from "@/lib/activity";
 import { db } from "@/db";
 import { bookings, branches, customers, employees, hospitals, invoices, patients, users } from "@/db/schema";
 import type { CurrentUser } from "@/lib/dal";
 import { ConflictError, NotFoundError } from "@/lib/errors";
-import { branchScope, canAccessBranch } from "@/lib/permissions";
+import { branchScope, canAccessBranch, type ScopedPermission } from "@/lib/permissions";
 import { getSettings } from "@/lib/settings";
 import { id, isoDate, optText, pageParams, pagination, type Paged } from "@/lib/validation";
 import { applyTransition, lockBooking } from "../bookings/status";
@@ -52,7 +53,7 @@ function baseQuery() {
 }
 
 export async function listInvoices(q: z.infer<typeof InvoiceListQuery>, user: CurrentUser): Promise<Paged<unknown>> {
-  const where: (SQL | undefined)[] = [branchScope(user, invoices.branchId)];
+  const where: (SQL | undefined)[] = [branchScope(user, "invoices.view", invoices.branchId)];
   if (q.status) where.push(eq(invoices.status, q.status));
   if (q.from) where.push(gte(invoices.invoiceDate, q.from));
   if (q.to) where.push(lte(invoices.invoiceDate, q.to));
@@ -121,23 +122,40 @@ export async function loadInvoice(invoiceId: number) {
 
 export type InvoiceDetails = NonNullable<Awaited<ReturnType<typeof loadInvoice>>>;
 
-/** Everything needed to print the invoice (only invoices of branches the user may see). */
-export async function getInvoice(invoiceId: number, user: CurrentUser): Promise<InvoiceDetails> {
+type InvoicePermission = Extract<ScopedPermission, `invoices.${string}`>;
+
+/**
+ * Everything needed to print the invoice. `permission` = what the caller is about to do;
+ * an invoice outside that permission's branches → 404 (several = any of them).
+ */
+export async function getInvoice(
+  invoiceId: number,
+  user: CurrentUser,
+  permission: InvoicePermission | InvoicePermission[] = ["invoices.view", "invoices.print", "invoices.whatsapp"],
+): Promise<InvoiceDetails> {
   const inv = await loadInvoice(invoiceId);
-  if (!inv || !canAccessBranch(user, inv.branchId)) throw new NotFoundError("Invoice");
+  const perms = Array.isArray(permission) ? permission : [permission];
+  if (!inv || !perms.some((p) => canAccessBranch(user, p, inv.branchId))) throw new NotFoundError("Invoice");
   return inv;
 }
 
 /** Called each time the invoice PDF is printed/downloaded (counts reprints). */
 export async function recordPrint(invoiceId: number, user: CurrentUser) {
-  await getInvoice(invoiceId, user);
+  await getInvoice(invoiceId, user, "invoices.print");
   await db.update(invoices).set({ printCount: sql`${invoices.printCount} + 1` }).where(eq(invoices.id, invoiceId));
-  return getInvoice(invoiceId, user);
+  const inv = await getInvoice(invoiceId, user, "invoices.print");
+  noteActivity({
+    action: "invoices.print",
+    summary: `Printed invoice ${inv.invoiceNo} (${inv.bookingNo})${inv.printCount > 1 ? ` · copy ${inv.printCount}` : ""}`,
+    entity: { type: "invoice", id: inv.id, ref: inv.invoiceNo },
+    branchId: inv.branchId,
+  });
+  return inv;
 }
 
 /** Final step: invoice handed over → invoice printed + booking closed. */
 export async function markInvoicePrinted(invoiceId: number, user: CurrentUser, note?: string) {
-  const inv = await getInvoice(invoiceId, user);
+  const inv = await getInvoice(invoiceId, user, "invoices.print");
   if (inv.status === "printed") throw new ConflictError(`Invoice ${inv.invoiceNo} is already marked printed.`);
 
   await db.transaction(async (tx) => {
@@ -153,5 +171,5 @@ export async function markInvoicePrinted(invoiceId: number, user: CurrentUser, n
       .where(eq(invoices.id, invoiceId));
     await applyTransition(tx, b, "markPrinted", user, {}, note);
   });
-  return getInvoice(invoiceId, user);
+  return getInvoice(invoiceId, user, "invoices.print");
 }

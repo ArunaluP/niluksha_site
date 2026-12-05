@@ -2,6 +2,7 @@ import { CalendarDays, Download, FileText, HeartPulse, Link2Off, MapPin, Package
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { brandUrl, brandVersions } from "@/features/settings/service";
 import { money, niceDate, nicePeriod, niceTime } from "@/components/ui";
 import { invoiceForToken } from "@/features/invoices/links";
 import { toIsoDate } from "@/lib/dates";
@@ -76,9 +77,9 @@ export default async function InvoiceLinkPage({ params }: PageProps<"/i/[token]"
           {where && <Row icon={<MapPin size={15} />} label={inv.locationType === "hospital" ? "Hospital" : "Home"} value={where} />}
         </dl>
 
-        <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
+        <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-4">
           <span className="text-sm text-slate-500">Total{inv.days > 1 ? ` (${money(inv.rate)} × ${inv.days} days)` : ""}</span>
-          <span className="text-2xl font-semibold text-slate-900">{money(inv.amount)}</span>
+          <span className="shrink-0 whitespace-nowrap text-2xl font-semibold text-slate-900">{money(inv.amount)}</span>
         </div>
 
         <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
@@ -107,14 +108,20 @@ export default async function InvoiceLinkPage({ params }: PageProps<"/i/[token]"
   );
 }
 
-function Shell({ company, phone, children }: { company?: string; phone?: string; children: ReactNode }) {
+async function Shell({ company, phone, children }: { company?: string; phone?: string; children: ReactNode }) {
+  const logoUrl = brandUrl("logo", (await brandVersions()).logo);
   return (
     <main className="flex min-h-dvh items-start justify-center px-4 py-8 sm:items-center">
       <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-[0_24px_70px_-30px_rgba(30,27,75,0.45)]">
         <header className="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#6658f5] text-white">
-            <HeartPulse size={20} />
-          </span>
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoUrl} alt="" className="h-12 max-w-[96px] shrink-0 object-contain" />
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#6658f5] text-white">
+              <HeartPulse size={20} />
+            </span>
+          )}
           <div className="min-w-0">
             <div className="truncate font-semibold text-slate-900">{company || "Care Services"}</div>
             {phone && <div className="text-xs text-slate-500">Tel: {phone}</div>}

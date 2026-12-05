@@ -7,10 +7,11 @@ import { Avatar, Card, DaysTag, EmptyState, niceDate, niceTime, PageHeader, Stat
 import { ActionButton } from "@/components/ui/client";
 import { listBookings } from "@/features/bookings/service";
 import { requirePermission } from "@/lib/dal";
+import { branchesFor } from "@/lib/permissions";
 import { today } from "@/lib/dates";
 import { unassignEmployeeAction } from "../_actions/bookings";
 
-export const metadata = { title: "Assignments · Care Booking" };
+export const metadata = { title: "Assignments · CareLink" };
 
 type Row = {
   id: number;
@@ -33,13 +34,13 @@ type Row = {
 };
 
 export default async function AssignmentsPage({ searchParams }: PageProps<"/assignments">) {
-  const user = await requirePermission("assignEmployee");
+  const user = await requirePermission("bookings.assign");
   const view = (await searchParams).view === "assigned" ? "assigned" : "confirmed";
   const t = today();
 
   const [list, needCount] = await Promise.all([
-    listBookings({ status: [view], from: t, page: 1, pageSize: 100 }, user),
-    view === "assigned" ? listBookings({ status: ["confirmed"], from: t, page: 1, pageSize: 1 }, user).then((r) => r.total) : null,
+    listBookings({ status: view === "assigned" ? ["assigned", "in_service"] : ["confirmed"], from: t, page: 1, pageSize: 100 }, user, "bookings.assign"),
+    view === "assigned" ? listBookings({ status: ["confirmed"], from: t, page: 1, pageSize: 1 }, user, "bookings.assign").then((r) => r.total) : null,
   ]);
   const items = (list.items as Row[]).sort((a, b) => (a.serviceDate + a.startTime).localeCompare(b.serviceDate + b.startTime));
   const byDate = items.reduce<Record<string, Row[]>>((acc, r) => ((acc[r.serviceDate] ??= []).push(r), acc), {});
@@ -50,9 +51,9 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/assi
       <PageHeader
         title="Assignments"
         subtitle={
-          user.role === "branch_manager"
-            ? "Give each confirmed booking a free caregiver or nurse from your branch"
-            : "Give each confirmed booking a free caregiver or nurse, from any branch"
+          branchesFor(user, "bookings.assign") === "all"
+            ? "Give each confirmed booking a free caregiver or nurse, from any branch"
+            : "Give each confirmed booking a free caregiver or nurse from your branches"
         }
       />
 
@@ -120,6 +121,11 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/assi
                           <div>
                             <div className="text-sm">{b.employeeName}</div>
                             <div className="text-xs text-muted">{b.branchName}</div>
+                            {b.status === "in_service" && (
+                              <div className="mt-0.5">
+                                <StatusBadge status="in_service" />
+                              </div>
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -133,9 +139,11 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/assi
                         ) : (
                           <>
                             <AssignButton bookingId={b.id} bookingNo={b.bookingNo} serviceDate={b.serviceDate} currentEmployeeId={b.employeeId} variant="secondary" />
-                            <ActionButton action={unassignEmployeeAction} input={{ id: b.id }} confirm={`Remove ${b.employeeName} from ${b.bookingNo}?`} success="Employee removed">
-                              Unassign
-                            </ActionButton>
+                            {b.status !== "in_service" && (
+                              <ActionButton action={unassignEmployeeAction} input={{ id: b.id }} confirm={`Remove ${b.employeeName} from ${b.bookingNo}?`} success="Employee removed">
+                                Unassign
+                              </ActionButton>
+                            )}
                           </>
                         )}
                       </div>

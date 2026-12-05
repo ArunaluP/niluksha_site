@@ -3,13 +3,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/dal";
+import { branchesFor } from "@/lib/permissions";
 
-export const metadata = { title: "Reports · Care Booking" };
+export const metadata = { title: "Reports · CareLink" };
 
 /** /reports — pick a report. Two frosted-glass cards. */
 export default async function ReportsHome() {
-  const user = await requirePermission("viewReports");
-  const scope = user.role === "branch_manager" ? " (your branch)" : "";
+  const user = await requirePermission("reports.view");
+  const scope = branchesFor(user, "reports.view") === "all" ? "" : " (your branches)";
 
   return (
     <div>

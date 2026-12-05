@@ -2,7 +2,7 @@ import { createEmployee, EmployeeCreateSchema, EmployeeListQuery, listEmployees 
 import { api, ok, readBody, readQuery } from "@/lib/api";
 
 /** GET /api/employees?branchId=&status=active|inactive&search=&page=&pageSize=   (branch managers: own branch) */
-export const GET = api({ permission: "viewMasterData" }, async ({ req, user }) =>
+export const GET = api({ permission: "employees.view" }, async ({ req, user }) =>
   listEmployees(readQuery(req, EmployeeListQuery), user),
 );
 
@@ -12,6 +12,6 @@ export const GET = api({ permission: "viewMasterData" }, async ({ req, user }) =
  *   docGnCertificate?, docNicCopy?, docPoliceCertificate?, docCharacterCertificate?, docBirthCertificate?, heardFrom?, referredBy?, rulesAgreed?,
  *   photo? (data:image/jpeg;base64,...) }
  */
-export const POST = api({ permission: "manageEmployees" }, async ({ req, user }) =>
+export const POST = api({ permission: "employees.register" }, async ({ req, user }) =>
   ok(await createEmployee(await readBody(req, EmployeeCreateSchema), user), 201),
 );

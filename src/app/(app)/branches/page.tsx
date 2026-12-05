@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 import { Building2, Phone, UserRound } from "lucide-react";
 import Link from "next/link";
 import { EntityFormButton, type FieldDef } from "@/components/app/entity-form";
@@ -10,35 +10,35 @@ import { requirePermission } from "@/lib/dal";
 import { hasPermission } from "@/lib/permissions";
 import { createBranchAction, updateBranchAction } from "../_actions/records";
 
-export const metadata = { title: "Branches · Care Booking" };
+export const metadata = { title: "Branches · CareLink" };
 
 export default async function BranchesPage() {
-  const user = await requirePermission("viewMasterData");
+  const user = await requirePermission("branches.view", "branches.create", "branches.edit");
   const [list, managers, staffCounts] = await Promise.all([
     listBranches({}),
-    db.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.role, "branch_manager"), eq(users.isActive, true))),
+    db.select({ id: users.id, name: users.name }).from(users).where(eq(users.isActive, true)).orderBy(asc(users.name)),
     db.select({ branchId: employees.branchId, total: count() }).from(employees).where(eq(employees.status, "active")).groupBy(employees.branchId),
   ]);
-  const canEdit = hasPermission(user, "manageBranches");
+  const canCreate = hasPermission(user, "branches.create");
+  const canEdit = hasPermission(user, "branches.edit");
   const fields: FieldDef[] = [
     { name: "code", label: "Code", required: true, placeholder: "KDW" },
     { name: "name", label: "Name", required: true, placeholder: "Kadawatha" },
     { name: "phone", label: "Phone" },
-    { name: "managerUserId", label: "Branch manager", type: "select", numeric: true, options: managers.map((m) => ({ value: String(m.id), label: m.name })), hint: "A user with the Branch Manager role" },
+    { name: "managerUserId", label: "Branch manager", type: "select", numeric: true, options: managers.map((m) => ({ value: String(m.id), label: m.name })), hint: "Shown on the branch; the branch is also added to this user's branches" },
     { name: "address", label: "Address", full: true },
     { name: "isActive", label: "Active", type: "checkbox", editOnly: true, full: true },
   ];
-  const visible = user.role === "branch_manager" ? list.filter((b) => b.id === user.branchId) : list;
 
   return (
     <div>
       <PageHeader
         title="Branches"
         subtitle="Every employee belongs to a branch; head office assigns across all of them"
-        actions={canEdit && <EntityFormButton mode="create" title="Add branch" fields={fields} action={createBranchAction} success="Branch added" buttonLabel="Add branch" />}
+        actions={canCreate && <EntityFormButton mode="create" title="Add branch" fields={fields} action={createBranchAction} success="Branch added" buttonLabel="Add branch" />}
       />
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {visible.map((b) => (
+        {list.map((b) => (
           <Card key={b.id} className="p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">

@@ -1,35 +1,34 @@
-import { ArrowLeft, BarChart3, ChevronRight, Medal, Trophy, UsersRound } from "lucide-react";
+import { ArrowLeft, ChevronRight, Medal, Trophy, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { Pager, withParams } from "@/components/app/list-tools";
-import { Avatar, Card, CardHeader, cn, EmptyState, money, niceDate, PageHeader, Table, Td, Th } from "@/components/ui";
-import { listBranches } from "@/features/branches/service";
+import { Avatar, Card, cn, EmptyState, money, niceDate, PageHeader, Table, Td, Th } from "@/components/ui";
 import { EmployeeReportQuery, getEmployeeRanking } from "@/features/reports/employees";
 import { requirePermission } from "@/lib/dal";
-import { BarChart } from "../bar-chart";
-import { PeriodFilter } from "../period-filter";
+import { BranchMatrix, SessionsChart } from "./overview";
+import { PeriodFilter, periodParam } from "../period-filter";
 import { AutoPrint, PrintButton } from "../activity/print-tools";
 import { ExportButton } from "../export-button";
 import { driveInfoFor } from "@/features/drive/service";
+import { reportBranchOptions } from "@/features/reports/branch-choice";
 import { getSettings } from "@/lib/settings";
 import { PrintHeader } from "../print-header";
 
-export const metadata = { title: "Employee Reports · Care Booking" };
+export const metadata = { title: "Employee Reports · CareLink" };
 
 const MEDAL = ["text-amber-500", "text-slate-400", "text-orange-400"];
 
 export default async function EmployeeReportPage({ searchParams }: PageProps<"/reports/employees">) {
-  const user = await requirePermission("viewReports");
+  const user = await requirePermission("reports.view");
   const raw = Object.fromEntries(Object.entries(await searchParams).filter(([, v]) => typeof v === "string" && v !== "")) as Record<string, string>;
-  const isDirector = user.role === "admin";
   const printMode = raw.print === "1";
 
   const parsed = EmployeeReportQuery.safeParse(raw);
   const error = parsed.success ? null : (parsed.error.issues[0]?.message ?? "Invalid filters.");
   const q = parsed.success ? parsed.data : EmployeeReportQuery.parse({});
 
-  const [r, branchList, drive, settings] = await Promise.all([
+  const [r, pick, drive, settings] = await Promise.all([
     getEmployeeRanking(user, q, { all: printMode }),
-    isDirector ? listBranches({}) : Promise.resolve([]),
+    reportBranchOptions(user),
     driveInfoFor(user),
     getSettings(),
   ]);
@@ -37,11 +36,12 @@ export default async function EmployeeReportPage({ searchParams }: PageProps<"/r
   const base = {
     from: q.from,
     to: q.to,
-    branchId: isDirector && q.branchId ? String(q.branchId) : undefined,
+    branchId: pick.canPick && q.branchId ? String(q.branchId) : undefined,
     custom: raw.custom === "1" ? "1" : undefined,
+    period: periodParam(raw.period),
   };
-  const branchName = isDirector && q.branchId ? branchList.find((b) => b.id === q.branchId)?.name : undefined;
-  const subtitle = `${r.period.label}${branchName ? ` · ${branchName}` : user.role === "branch_manager" ? " · your branch" : ""} · finished sessions = invoice printed`;
+  const branchName = q.branchId ? pick.branches.find((b) => b.id === q.branchId)?.name : undefined;
+  const subtitle = `${r.period.label}${branchName ? ` · ${branchName}` : pick.limited ? " · your branches" : ""} · finished sessions = invoice printed`;
   const max = r.items[0]?.sessions ?? 0;
   // The employee page keeps the same period/branch and can come back here.
   const detailHref = (empNo: string) => withParams(`/reports/employees/${empNo}`, base, { page: r.page > 1 ? String(r.page) : undefined });
@@ -61,7 +61,7 @@ export default async function EmployeeReportPage({ searchParams }: PageProps<"/r
           actions={
             <>
               <PrintButton href={printMode ? undefined : withParams("/reports/employees", base, { print: "1" })} />
-              <ExportButton report="employees" filters={base} drive={drive} />
+              {(drive.canDownload || drive.canSave) && <ExportButton report="employees" filters={base} drive={drive} />}
             </>
           }
         />
@@ -69,31 +69,13 @@ export default async function EmployeeReportPage({ searchParams }: PageProps<"/r
 
       {error && <div className="no-print rounded-xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-sm text-rose-700">{error} Showing this month instead.</div>}
 
-      {!printMode && <PeriodFilter path="/reports/employees" base={base} custom={raw.custom === "1"} branches={isDirector ? branchList : undefined} />}
+      {!printMode && <PeriodFilter path="/reports/employees" base={base} custom={raw.custom === "1"} branches={pick.canPick ? pick.branches : undefined} />}
 
-      {/* Totals */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 print:grid-cols-4">
-        <Stat label="Employees who worked" value={String(r.totals.employees)} />
-        <Stat label="Finished sessions" value={String(r.totals.sessions)} cls="text-emerald-700" />
-        <Stat label="Hours of care" value={`${r.totals.hours} h`} cls="text-violet-700" />
-        <Stat label="Value" value={money(r.totals.value)} cls="text-accent" />
+      {/* Sessions overview (value, change, employees · sessions · hours + line) and branch matrix, side by side */}
+      <div className="grid gap-3 lg:grid-cols-2 print:grid-cols-2">
+        <SessionsChart totals={r.totals} previous={r.previous} bars={r.chart.bars} unit={r.chart.unit} />
+        <BranchMatrix matrix={r.matrix} />
       </div>
-
-      {r.totals.sessions > 0 && (
-        <Card strong>
-          <CardHeader
-            title={
-              <span className="inline-flex items-center gap-2">
-                <BarChart3 size={16} className="text-accent" /> Finished sessions per {r.chart.unit} (all employees)
-              </span>
-            }
-            subtitle={r.chart.unit === "week" ? "Long period: bars are weeks (Monday to Sunday)." : undefined}
-          />
-          <div className="px-5 pb-5">
-            <BarChart chart={r.chart} />
-          </div>
-        </Card>
-      )}
 
       <Card strong>
         {r.items.length === 0 ? (
@@ -164,15 +146,6 @@ export default async function EmployeeReportPage({ searchParams }: PageProps<"/r
       <p className="text-xs text-muted">
         Ranked by finished sessions in the period. When two employees have the same number, the one who worked more recently comes first.
       </p>
-    </div>
-  );
-}
-
-function Stat({ label, value, cls }: { label: string; value: string; cls?: string }) {
-  return (
-    <div className="glass px-4 py-3">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</div>
-      <div className={cn("mt-1 text-2xl font-semibold text-ink", cls)}>{value}</div>
     </div>
   );
 }

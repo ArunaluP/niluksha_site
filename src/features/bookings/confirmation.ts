@@ -1,5 +1,6 @@
 import "server-only";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { noteActivity } from "@/lib/activity";
 import { db } from "@/db";
 import { bookingLinks, bookings, branches, customers, employees, hospitals, patients } from "@/db/schema";
 import { money, niceDate, nicePeriod, niceTime } from "@/components/ui";
@@ -23,6 +24,8 @@ export async function loadBookingConfirmation(bookingId: number) {
       id: bookings.id,
       bookingNo: bookings.bookingNo,
       status: bookings.status,
+      deliveredDays: bookings.deliveredDays,
+      startedAt: bookings.startedAt,
       bookedOn: bookings.createdAt,
       serviceDate: bookings.serviceDate,
       days: bookings.days,
@@ -68,15 +71,15 @@ export async function loadBookingConfirmation(bookingId: number) {
 }
 export type BookingConfirmation = NonNullable<Awaited<ReturnType<typeof loadBookingConfirmation>>>;
 
-/** Same, for staff: branch managers see unassigned bookings and their own branch's. */
+/** Same, for staff printing / sending it: new bookings (no branch yet) or a branch of "Booking WhatsApp & print". */
 export async function getBookingConfirmation(bookingId: number, user: CurrentUser) {
   const b = await loadBookingConfirmation(bookingId);
-  if (!b || !canAccessBooking(user, b.branchId)) throw new NotFoundError("Booking");
+  if (!b || !canAccessBooking(user, "bookings.share", b.branchId)) throw new NotFoundError("Booking");
   return b;
 }
 
 /** One short line for the customer about where the booking is now. */
-export function statusLine(b: Pick<BookingConfirmation, "status" | "employeeName">) {
+export function statusLine(b: Pick<BookingConfirmation, "status" | "employeeName" | "deliveredDays" | "days">) {
   switch (b.status) {
     case "pending":
       return "We have received your booking. Our team will call you to confirm it.";
@@ -84,6 +87,8 @@ export function statusLine(b: Pick<BookingConfirmation, "status" | "employeeName
       return "Your booking is confirmed. We will let you know your caregiver soon.";
     case "assigned":
       return `Your booking is confirmed${b.employeeName ? ` and ${b.employeeName} will be your caregiver` : ""}.`;
+    case "in_service":
+      return `Care has started${b.employeeName ? ` with ${b.employeeName}` : ""} (${b.deliveredDays} of ${b.days} days).`;
     case "delivered":
     case "invoice_printed":
       return "This care service has been completed. Thank you.";
@@ -96,6 +101,7 @@ export const STATUS_TITLE: Record<string, string> = {
   pending: "Received — waiting for confirmation",
   confirmed: "Confirmed",
   assigned: "Confirmed — caregiver assigned",
+  in_service: "Care in progress",
   delivered: "Completed",
   invoice_printed: "Completed",
   ignored: "Cancelled",
@@ -120,7 +126,7 @@ export function bookingMessage(b: BookingConfirmation, link: { url: string } | n
     `👤 Patient: ${b.patientName}`,
     `📦 Package: ${b.packageName || `${b.durationHours}-hour care session`}`,
     where ? `📍 ${b.locationType === "hospital" ? "Hospital" : "Home"}: ${where}` : null,
-    b.status === "assigned" && b.employeeName ? `🧑‍⚕️ Caregiver: ${b.employeeName}` : null,
+    (b.status === "assigned" || b.status === "in_service") && b.employeeName ? `🧑‍⚕️ Caregiver: ${b.employeeName}` : null,
     b.days > 1 ? `💰 Estimated amount: ${money(b.rate)} × ${b.days} days = ${money(b.estimate)}` : `💰 Estimated amount: ${money(b.estimate)}`,
     "(The final amount is on your invoice.)",
   ];
@@ -160,7 +166,12 @@ export async function bookingForToken(token: string, opts: { countView?: boolean
 
 /** "Disable links": every link of this booking stops working now. */
 export async function disableBookingLinks(bookingId: number, user: CurrentUser) {
-  await getBookingConfirmation(bookingId, user); // branch check
+  const b = await getBookingConfirmation(bookingId, user); // branch check
+  noteActivity({
+    summary: `Disabled the WhatsApp links of booking ${b.bookingNo}`,
+    entity: { type: "booking", id: bookingId, ref: b.bookingNo },
+    branchId: b.branchId,
+  });
   await db
     .update(bookingLinks)
     .set({ disabledAt: new Date() })
@@ -180,6 +191,11 @@ export async function prepareWhatsappBooking(bookingId: number, user: CurrentUse
   const base = await publicBaseUrl();
   const link = base ? await createLink(bookingId, user, base) : null;
   const message = bookingMessage(b, link);
+  noteActivity({
+    summary: `Sent booking ${b.bookingNo} on WhatsApp to ${b.whatsappNumber}${link ? " (with 7-day link)" : ""}`,
+    entity: { type: "booking", id: bookingId, ref: b.bookingNo },
+    branchId: b.branchId,
+  });
   return {
     number: b.whatsappNumber,
     message,

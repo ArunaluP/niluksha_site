@@ -1,0 +1,45 @@
+{
+  "node": {
+    "0043810288793f985572a4fb985644be0d81870734": {
+      "workers": {
+        "app/(app)/roles/new/page": {
+          "moduleId": 64014,
+          "async": false
+        }
+      },
+      "exportedName": "logout",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "6029413de5c97de682d247a2137cb46e023a72df77": {
+      "workers": {
+        "app/(app)/roles/new/page": {
+          "moduleId": 64014,
+          "async": false
+        }
+      },
+      "exportedName": "login",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "7f9c3a4eceaa9714f939ac7560cff4f18e1d932bcf": {
+      "workers": {
+        "app/(app)/roles/new/page": {
+          "moduleId": 64014,
+          "async": false
+        }
+      },
+      "exportedName": "createRoleAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7f8166036f5a12692da6db310f2028129a22413d72": {
+      "workers": {
+        "app/(app)/roles/new/page": {
+          "moduleId": 64014,
+          "async": false
+        }
+      },
+      "exportedName": "updateRoleAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    }
+  },
+  "edge": {}
+}

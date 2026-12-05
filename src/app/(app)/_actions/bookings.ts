@@ -14,6 +14,8 @@ import {
   confirmBooking,
   createBooking,
   deliverBooking,
+  DeliverSchema,
+  endBookingEarly,
   getAvailableForBooking,
   ignoreBooking,
   unassignEmployee,
@@ -28,24 +30,24 @@ const WithNote = z.object({ id, note: optText(255) });
 const refresh = () => revalidatePath("/", "layout");
 
 // ------------------------------------------------------------ booking workflow
-export const confirmBookingAction = protectedAction({ permission: "useCallList", schema: WithNote }, async ({ id, note }, user) => {
+export const confirmBookingAction = protectedAction({ permission: "bookings.callList", schema: WithNote }, async ({ id, note }, user) => {
   await confirmBooking(id, user, note);
   refresh();
   return null;
 });
 
-export const ignoreBookingAction = protectedAction({ permission: "useCallList", schema: WithNote }, async ({ id, note }, user) => {
+export const ignoreBookingAction = protectedAction({ permission: "bookings.callList", schema: WithNote }, async ({ id, note }, user) => {
   await ignoreBooking(id, user, note);
   refresh();
   return null;
 });
 
-export const availableEmployeesAction = protectedAction({ permission: "assignEmployee", schema: z.object({ id }) }, async ({ id }, user) =>
+export const availableEmployeesAction = protectedAction({ permission: "bookings.assign", schema: z.object({ id }), audit: false }, async ({ id }, user) =>
   getAvailableForBooking(id, user),
 );
 
 export const assignEmployeeAction = protectedAction(
-  { permission: "assignEmployee", schema: z.object({ id, employeeId: id, note: optText(255) }) },
+  { permission: "bookings.assign", schema: z.object({ id, employeeId: id, note: optText(255) }) },
   async ({ id, employeeId, note }, user) => {
     await assignEmployee(id, employeeId, user, note);
     refresh();
@@ -53,20 +55,31 @@ export const assignEmployeeAction = protectedAction(
   },
 );
 
-export const unassignEmployeeAction = protectedAction({ permission: "assignEmployee", schema: WithNote }, async ({ id, note }, user) => {
+export const unassignEmployeeAction = protectedAction({ permission: "bookings.assign", schema: WithNote }, async ({ id, note }, user) => {
   await unassignEmployee(id, user, note);
   refresh();
   return null;
 });
 
-export const deliverBookingAction = protectedAction({ permission: "markDelivered", schema: WithNote }, async ({ id, note }, user) => {
-  const res = await deliverBooking(id, user, note);
+/** Deliver the next `days` days ("all" = the rest); the first delivery is the real start. */
+export const deliverBookingAction = protectedAction(
+  { permission: "bookings.deliver", schema: DeliverSchema.extend({ id }) },
+  async ({ id, ...input }, user) => {
+    const res = await deliverBooking(id, user, input);
+    refresh();
+    return { invoiceId: res.invoiceId, status: res.booking.status, deliveredDays: res.booking.deliveredDays, days: res.booking.days };
+  },
+);
+
+/** The patient no longer needs care: end after the delivered days (invoice for those days). */
+export const endBookingEarlyAction = protectedAction({ permission: "bookings.deliver", schema: WithNote }, async ({ id, note }, user) => {
+  const res = await endBookingEarly(id, user, note);
   refresh();
   return { invoiceId: res.invoiceId };
 });
 
 // ------------------------------------------------------------ booking form
-export const createBookingAction = protectedAction({ permission: "createBooking", schema: BookingCreateSchema }, async (input, user) => {
+export const createBookingAction = protectedAction({ permission: "bookings.create", schema: BookingCreateSchema }, async (input, user) => {
   const b = await createBooking(input, user);
   refresh();
   // for "Send on WhatsApp" on the done screen
@@ -75,7 +88,7 @@ export const createBookingAction = protectedAction({ permission: "createBooking"
 });
 
 export const updateBookingAction = protectedAction(
-  { permission: "createBooking", schema: BookingUpdateSchema.extend({ id }) },
+  { permission: "bookings.create", schema: BookingUpdateSchema.extend({ id }) },
   async ({ id, ...input }, user) => {
     await updateBooking(id, input, user);
     refresh();
@@ -84,20 +97,20 @@ export const updateBookingAction = protectedAction(
 );
 
 export const searchCustomersAction = protectedAction(
-  { permission: "manageCustomers", schema: z.object({ q: z.string().trim().min(2).max(100) }) },
+  { permission: ["customers.view", "bookings.create"], schema: z.object({ q: z.string().trim().min(2).max(100) }), audit: false },
   async ({ q }) => (await searchCustomers({ q, page: 1, pageSize: 8 })).items as { id: number; customerNo: string; fullName: string; phone: string; nic: string | null; city: string | null; patientCount: number }[],
 );
 
-export const getCustomerAction = protectedAction({ permission: "manageCustomers", schema: z.object({ id }) }, async ({ id }) => getCustomer(id));
+export const getCustomerAction = protectedAction({ permission: ["customers.view", "bookings.create"], schema: z.object({ id }), audit: false }, async ({ id }) => getCustomer(id));
 
-export const createCustomerAction = protectedAction({ permission: "manageCustomers", schema: CustomerCreateSchema }, async (input, user) => {
+export const createCustomerAction = protectedAction({ permission: ["customers.manage", "bookings.create"], schema: CustomerCreateSchema }, async (input, user) => {
   const c = await createCustomer(input, user);
   refresh();
   return c;
 });
 
 export const addPatientAction = protectedAction(
-  { permission: "manageCustomers", schema: PatientCreateSchema.extend({ customerId: id }) },
+  { permission: ["customers.manage", "bookings.create"], schema: PatientCreateSchema.extend({ customerId: id }) },
   async ({ customerId, ...input }) => {
     const p = await addPatient(customerId, input);
     refresh();
@@ -106,12 +119,12 @@ export const addPatientAction = protectedAction(
 );
 
 // ------------------------------------------------------------ invoices
-export const recordPrintAction = protectedAction({ permission: "printInvoice", schema: z.object({ id }) }, async ({ id }, user) => {
+export const recordPrintAction = protectedAction({ permission: "invoices.print", schema: z.object({ id }) }, async ({ id }, user) => {
   await recordPrint(id, user);
   return null;
 });
 
-export const markInvoicePrintedAction = protectedAction({ permission: "printInvoice", schema: WithNote }, async ({ id, note }, user) => {
+export const markInvoicePrintedAction = protectedAction({ permission: "invoices.print", schema: WithNote }, async ({ id, note }, user) => {
   await markInvoicePrinted(id, user, note);
   refresh();
   return null;

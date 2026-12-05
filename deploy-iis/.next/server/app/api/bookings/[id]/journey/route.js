@@ -1,0 +1,13 @@
+var R=require("../../../../../chunks/[turbopack]_runtime.js")("server/app/api/bookings/[id]/journey/route.js")
+R.c("server/chunks/src_07ygy64-3-krq._.js")
+R.c("server/chunks/[root-of-the-server]__1qfh-b3vg7p4m._.js")
+R.c("server/chunks/node_modules_zod_v4_core_errors_1_9i55420kzb7.js")
+R.c("server/chunks/src_lib_0bsrr2zpu5k8b._.js")
+R.c("server/chunks/_13hc6qya5ry8l._.js")
+R.c("server/chunks/_0zhqw8ilq2z2o._.js")
+R.c("server/chunks/_11553nzw_6pxb._.js")
+R.c("server/chunks/[root-of-the-server]__1k8kywkg5khv_._.js")
+R.c("server/chunks/_1bhc4tnqcbcw7._.js")
+R.c("server/chunks/_next-internal_server_app_api_bookings_[id]_journey_route_actions_0_0obmwlk9wuc.js")
+R.m(28172)
+module.exports=R.m(28172).exports

@@ -2,7 +2,8 @@ import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import * as z from "zod";
 import { getCurrentUser, type CurrentUser } from "./dal";
-import { hasPermission, type Permission } from "./permissions";
+import { hasAnyPermission, PERMISSION_LABELS, type Permission } from "./permissions";
+import { logActivity, moduleOf, withActivity } from "./activity";
 import { toUserMessage, ValidationError } from "./errors";
 
 /**
@@ -16,24 +17,35 @@ export type ActionResult<T = null> =
 /**
  * The "middleware" for server actions. In one wrapper it:
  *   1. checks the user is logged in and still active (DB check)
- *   2. checks the role has the permission
+ *   2. checks the role has the permission (or one of several)
  *   3. validates input with Zod (FormData or a plain object)
  *   4. runs your handler and converts errors to friendly messages
+ *   5. writes the Activity log (src/lib/activity.ts) — pass `audit: false` for read-only actions
  *
  * Usage (in a "use server" file):
  *   export const createBranch = protectedAction(
- *     { permission: "manageBranches", schema: BranchSchema },
+ *     { permission: "branches.create", schema: BranchSchema },
  *     async (input, user) => { ...; return { id } }
  *   );
  */
 export function protectedAction<S extends z.ZodType, R>(
-  options: { permission: Permission; schema: S },
+  options: { permission: Permission | readonly Permission[]; schema: S; audit?: false },
   handler: (input: z.infer<S>, user: CurrentUser) => Promise<R>,
 ) {
   return async (input: z.input<S> | FormData): Promise<ActionResult<R>> => {
     const user = await getCurrentUser();
     if (!user) return { ok: false, error: "Your session has expired. Please log in again." };
-    if (!hasPermission(user, options.permission)) {
+    const permissions = typeof options.permission === "string" ? [options.permission] : options.permission;
+    if (!hasAnyPermission(user, permissions)) {
+      if (options.audit !== false) {
+        await logActivity({
+          user,
+          action: permissions[0],
+          module: moduleOf(permissions[0]),
+          result: "denied",
+          summary: `Not allowed: ${PERMISSION_LABELS[permissions[0]]}`,
+        });
+      }
       return { ok: false, error: "You don't have permission to do this." };
     }
 
@@ -48,7 +60,9 @@ export function protectedAction<S extends z.ZodType, R>(
     }
 
     try {
-      const data = await handler(parsed.data, user);
+      const data = await withActivity({ user, permission: permissions, fallback: PERMISSION_LABELS[permissions[0]], always: options.audit !== false }, () =>
+        handler(parsed.data, user),
+      );
       return { ok: true, data };
     } catch (err) {
       unstable_rethrow(err); // let redirect()/notFound() work inside handlers

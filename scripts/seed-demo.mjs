@@ -43,8 +43,11 @@ async function main() {
   const gmp = await post("/api/branches", { code: "GMP", name: "Gampaha", phone: "0332223344", address: "Bauddhaloka Mw, Gampaha" });
   const nug = await post("/api/branches", { code: "NUG", name: "Nugegoda", phone: "0112812233", address: "High Level Rd, Nugegoda" });
 
-  await post("/api/users", { name: "Dilini Fernando", email: "call@demo.lk", password: "Call@1234", role: "call_center" });
-  const mgr = await post("/api/users", { name: "Kasun Perera", email: "mgr.kdw@demo.lk", password: "Mgr@12345", role: "branch_manager", branchId: kdw.id });
+  // The roles made by the database setup: "Call Center" and "Branch Manager" (Branch-wise).
+  const roles = await call("GET", "/api/roles");
+  const roleId = (name) => roles.find((r) => r.name === name)?.id;
+  await post("/api/users", { name: "Dilini Fernando", email: "call@demo.lk", password: "Call@1234", roleId: roleId("Call Center") });
+  const mgr = await post("/api/users", { name: "Kasun Perera", email: "mgr.kdw@demo.lk", password: "Mgr@12345", roleId: roleId("Branch Manager"), branchIds: [kdw.id] });
   await call("PATCH", `/api/branches/${kdw.id}`, { managerUserId: mgr.id });
 
   const day12 = await post("/api/packages", { name: "Day shift 12 hours", durationHours: 12, price: 2500, description: "08:00 to 20:00 care" });

@@ -1,0 +1,1368 @@
+{
+  "node": {
+    "0043810288793f985572a4fb985644be0d81870734": {
+      "workers": {
+        "app/(app)/activity/page": {
+          "moduleId": 607,
+          "async": false
+        },
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/print/page": {
+          "moduleId": 98280,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/bookings/page": {
+          "moduleId": 41198,
+          "async": false
+        },
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/call-list/page": {
+          "moduleId": 27957,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/customers/page": {
+          "moduleId": 48002,
+          "async": false
+        },
+        "app/(app)/dashboard/page": {
+          "moduleId": 55481,
+          "async": false
+        },
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        },
+        "app/(app)/employees/[id]/form/page": {
+          "moduleId": 91246,
+          "async": false
+        },
+        "app/(app)/employees/[id]/id-card/page": {
+          "moduleId": 5580,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/employees/new/page": {
+          "moduleId": 21975,
+          "async": false
+        },
+        "app/(app)/employees/page": {
+          "moduleId": 32138,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/invoices/[id]/page": {
+          "moduleId": 33367,
+          "async": false
+        },
+        "app/(app)/invoices/page": {
+          "moduleId": 85296,
+          "async": false
+        },
+        "app/(app)/no-access/page": {
+          "moduleId": 91618,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        },
+        "app/(app)/reports/activity/page": {
+          "moduleId": 66549,
+          "async": false
+        },
+        "app/(app)/reports/employees/[empNo]/page": {
+          "moduleId": 53265,
+          "async": false
+        },
+        "app/(app)/reports/employees/page": {
+          "moduleId": 484,
+          "async": false
+        },
+        "app/(app)/reports/page": {
+          "moduleId": 69403,
+          "async": false
+        },
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/new/page": {
+          "moduleId": 64014,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/settings/page": {
+          "moduleId": 80300,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(auth)/login/actions.ts",
+      "exportedName": "logout"
+    },
+    "6029413de5c97de682d247a2137cb46e023a72df77": {
+      "workers": {
+        "app/(app)/activity/page": {
+          "moduleId": 607,
+          "async": false
+        },
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/print/page": {
+          "moduleId": 98280,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/bookings/page": {
+          "moduleId": 41198,
+          "async": false
+        },
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/call-list/page": {
+          "moduleId": 27957,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/customers/page": {
+          "moduleId": 48002,
+          "async": false
+        },
+        "app/(app)/dashboard/page": {
+          "moduleId": 55481,
+          "async": false
+        },
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        },
+        "app/(app)/employees/[id]/form/page": {
+          "moduleId": 91246,
+          "async": false
+        },
+        "app/(app)/employees/[id]/id-card/page": {
+          "moduleId": 5580,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/employees/new/page": {
+          "moduleId": 21975,
+          "async": false
+        },
+        "app/(app)/employees/page": {
+          "moduleId": 32138,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/invoices/[id]/page": {
+          "moduleId": 33367,
+          "async": false
+        },
+        "app/(app)/invoices/page": {
+          "moduleId": 85296,
+          "async": false
+        },
+        "app/(app)/no-access/page": {
+          "moduleId": 91618,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        },
+        "app/(app)/reports/activity/page": {
+          "moduleId": 66549,
+          "async": false
+        },
+        "app/(app)/reports/employees/[empNo]/page": {
+          "moduleId": 53265,
+          "async": false
+        },
+        "app/(app)/reports/employees/page": {
+          "moduleId": 484,
+          "async": false
+        },
+        "app/(app)/reports/page": {
+          "moduleId": 69403,
+          "async": false
+        },
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/new/page": {
+          "moduleId": 64014,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/settings/page": {
+          "moduleId": 80300,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        },
+        "app/(auth)/login/page": {
+          "moduleId": 46215,
+          "async": false
+        }
+      },
+      "filename": "src/app/(auth)/login/actions.ts",
+      "exportedName": "login"
+    },
+    "40a53fc26e3183d56357a1c055bafc787e601be1d3": {
+      "workers": {
+        "app/(app)/activity/page": {
+          "moduleId": 607,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/activity/actions.ts",
+      "exportedName": "openActivityAction"
+    },
+    "409d22ac6d346c2ac2e32f2de83b3e7bb1bdd9078a": {
+      "workers": {
+        "app/(app)/activity/page": {
+          "moduleId": 607,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/activity/actions.ts",
+      "exportedName": "unlockActivityAction"
+    },
+    "7f8b045e71c763a29320c61da97d381182bf205b67": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/call-list/page": {
+          "moduleId": 27957,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "assignEmployeeAction"
+    },
+    "7f6d82e1dc51b10eca023467f1786cd3f9fa51ce9e": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/call-list/page": {
+          "moduleId": 27957,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "availableEmployeesAction"
+    },
+    "7fcebda175b8c54335366b223b8c9ade6ad5b17ccb": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/call-list/page": {
+          "moduleId": 27957,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "confirmBookingAction"
+    },
+    "7f4e5e28d9194339dc133c579c793f3134fa668875": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/call-list/page": {
+          "moduleId": 27957,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "ignoreBookingAction"
+    },
+    "7f152d0f4b9cedb4aefd3ff4f6893e056f0bad76d6": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/invoices/[id]/page": {
+          "moduleId": 33367,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "markInvoicePrintedAction"
+    },
+    "7f35ace806406dae8b94f1870218dcd079c9c1d5ec": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "updateBookingAction"
+    },
+    "7f4171c542a2af63198ad8426b71a9c862b3e0032b": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "endBookingEarlyAction"
+    },
+    "7f892b3ae8963de71249683990c3f5057514358b8a": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "createCustomerAction"
+    },
+    "7fa3b7b1ff93b2496e168e246f19d2b486bc8ee25c": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "getCustomerAction"
+    },
+    "7fa7db12adfb3a6719f3fad2381db192f649c1a3d8": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/invoices/[id]/page": {
+          "moduleId": 33367,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "recordPrintAction"
+    },
+    "7fbd98acff99c901947df1c2356a8c7ae02e2d2164": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "addPatientAction"
+    },
+    "7fbdc828041a4618d4be5c7c8e3450f13328f6313b": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "unassignEmployeeAction"
+    },
+    "7fbfbfb5cef78bb880298b380e29b3c4425ec6609f": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "searchCustomersAction"
+    },
+    "7fd5dd9211e6d6b8229eb9e1424364f818e663e884": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "createBookingAction"
+    },
+    "7ff27b505990f3cd15a795d1a053151f3dcfacae51": {
+      "workers": {
+        "app/(app)/assignments/page": {
+          "moduleId": 11620,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/bookings.ts",
+      "exportedName": "deliverBookingAction"
+    },
+    "7f753e796bbc6dc7316dcbd7df1efad0cc8ac128bc": {
+      "workers": {
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/print/page": {
+          "moduleId": 98280,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/invoices/[id]/page": {
+          "moduleId": 33367,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/whatsapp.ts",
+      "exportedName": "disableBookingLinksAction"
+    },
+    "7fa848106eb4634f03b84333193effa6dc7a209494": {
+      "workers": {
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/print/page": {
+          "moduleId": 98280,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/invoices/[id]/page": {
+          "moduleId": 33367,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/whatsapp.ts",
+      "exportedName": "disableInvoiceLinksAction"
+    },
+    "7fe195c616630b411953052dc99eb7e75b76752cfc": {
+      "workers": {
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/print/page": {
+          "moduleId": 98280,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/invoices/[id]/page": {
+          "moduleId": 33367,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/whatsapp.ts",
+      "exportedName": "prepareWhatsappBookingAction"
+    },
+    "7f657bfb6fcae896462c426aea3a95bb2ef5874009": {
+      "workers": {
+        "app/(app)/bookings/[ref]/page": {
+          "moduleId": 12184,
+          "async": false
+        },
+        "app/(app)/bookings/[ref]/print/page": {
+          "moduleId": 98280,
+          "async": false
+        },
+        "app/(app)/bookings/new/page": {
+          "moduleId": 30369,
+          "async": false
+        },
+        "app/(app)/invoices/[id]/page": {
+          "moduleId": 33367,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/whatsapp.ts",
+      "exportedName": "prepareWhatsappInvoiceAction"
+    },
+    "7f04d5b4a3e4581341eb3fffe7837dfef6550e9e50": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "updateBranchAction"
+    },
+    "7f094e78c2c1260701f69f4ed5106c93082c915ee4": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "updateHospitalAction"
+    },
+    "7f0c1ac4f34d4aaef7f72df84a9e869a18a5413632": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        },
+        "app/(app)/settings/page": {
+          "moduleId": 80300,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "saveLogoAction"
+    },
+    "7f10993840cebe41acaa4474a84473d68e27b94a15": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "createBranchAction"
+    },
+    "7f122ee550afa0121747c00b4b6c1e23bc14d94721": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "createPackageAction"
+    },
+    "7f1a2659096a3ad9cb7aa7990d4b27a7bbba6cf3cf": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "addLeaveAction"
+    },
+    "7f20dbba6c8f27ca22481d0cf115eba9837ac57e49": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "createHospitalAction"
+    },
+    "7f4951907587bab7c43f5e22d06d5fc0b519e7b665": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/employees/new/page": {
+          "moduleId": 21975,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "removeEmployeeDocumentAction"
+    },
+    "7f601338976740855794ddd43a48fac4b0e9676e01": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/employees/new/page": {
+          "moduleId": 21975,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "updateEmployeeAction"
+    },
+    "7f65db0b37bea9d2c71538b139fb0fd185f13fde57": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "updateCustomerAction"
+    },
+    "7f856b15615863f887c23508077ac93c84547b46fe": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/employees/new/page": {
+          "moduleId": 21975,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "createEmployeeAction"
+    },
+    "7f8898ebff1d4268903eece92d6db4662af31fead0": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        },
+        "app/(app)/settings/page": {
+          "moduleId": 80300,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "updateSettingsAction"
+    },
+    "7f9279746a08e1f513fd837d388d67f6cc26145a25": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "updatePackageAction"
+    },
+    "7fbd5a6a476ff66a1a5e4aaff878d1412e58906a61": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        },
+        "app/(app)/settings/page": {
+          "moduleId": 80300,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "removeLogoAction"
+    },
+    "7fc41548a0ad037ae984bc24bb0e84a0cb6c8e65a9": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/employees/new/page": {
+          "moduleId": 21975,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "addEmployeeDocumentAction"
+    },
+    "7fd28eda4852bff167381fcf92f673875fa92152de": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "deleteLeaveAction"
+    },
+    "7feac2190856be65bf3145d88ba9007fdd9fcfb962": {
+      "workers": {
+        "app/(app)/branches/page": {
+          "moduleId": 7762,
+          "async": false
+        },
+        "app/(app)/customers/[id]/page": {
+          "moduleId": 90669,
+          "async": false
+        },
+        "app/(app)/employees/[id]/page": {
+          "moduleId": 96293,
+          "async": false
+        },
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        },
+        "app/(app)/packages/page": {
+          "moduleId": 99902,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/records.ts",
+      "exportedName": "updatePatientAction"
+    },
+    "7f189bec4506838518388943c786d166f76daff667": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "deleteRoleAction"
+    },
+    "7f3edc8293b1691468f075cdbaf52ad499a25ed926": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "updateUserAction"
+    },
+    "7f3eee7989fd8b61ce9fc6fdd7ad8eef87523b4422": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "duplicateRoleAction"
+    },
+    "7f44e4470d07d2caf731d1cb44f259466fdc0853fb": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "resetPasswordAction"
+    },
+    "7f4cfffd9e1d83feb0a02e67a63a8d3ee6e620ea46": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "unlockUserAction"
+    },
+    "7f8166036f5a12692da6db310f2028129a22413d72": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/new/page": {
+          "moduleId": 64014,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "updateRoleAction"
+    },
+    "7f9b6b24db628baceb6b121e8cc86e41b3dbc95f4f": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "createUserAction"
+    },
+    "7f9c3a4eceaa9714f939ac7560cff4f18e1d932bcf": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/new/page": {
+          "moduleId": 64014,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "createRoleAction"
+    },
+    "7fd2c74d68a44ad85096587018c33550e5aa71f4ff": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        },
+        "app/(app)/roles/page": {
+          "moduleId": 85550,
+          "async": false
+        },
+        "app/(app)/users/page": {
+          "moduleId": 96139,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/access.ts",
+      "exportedName": "setRoleActiveAction"
+    },
+    "7fdf408669cdbf81cdb11b501b53856f2441e8c0bd": {
+      "workers": {
+        "app/(app)/settings/page": {
+          "moduleId": 80300,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/drive.ts",
+      "exportedName": "disconnectDriveAction"
+    },
+    "7f267f35d1fe7d49ca20b6d17d64465a11e020306f": {
+      "workers": {
+        "app/(app)/settings/page": {
+          "moduleId": 80300,
+          "async": false
+        }
+      },
+      "filename": "src/app/(app)/_actions/drive.ts",
+      "exportedName": "setDriveFolderAction"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "Wos9D6PEVly9xN4rgXVy0y6F8jSi1PTgD4wtFBW7+5s="
+}

@@ -23,21 +23,21 @@ import {
 } from "@/features/employees/service";
 import { createHospital, HospitalCreateSchema, HospitalUpdateSchema, updateHospital } from "@/features/hospitals/service";
 import { createPackage, PackageCreateSchema, PackageUpdateSchema, updatePackage } from "@/features/packages/service";
-import { SettingsUpdateSchema, updateSettings } from "@/features/settings/service";
-import { createUser, updateUser, UserCreateSchema, UserUpdateSchema } from "@/features/users/service";
+import { addDocument, DocumentUploadSchema, removeDocument } from "@/features/employees/documents";
+import { LogoSchema, RemoveLogoSchema, removeLogo, saveLogo, SettingsUpdateSchema, updateSettings } from "@/features/settings/service";
 import { protectedAction } from "@/lib/action";
 import { id } from "@/lib/validation";
 
 const refresh = () => revalidatePath("/", "layout");
 
 // branches
-export const createBranchAction = protectedAction({ permission: "manageBranches", schema: BranchCreateSchema }, async (input) => {
+export const createBranchAction = protectedAction({ permission: "branches.create", schema: BranchCreateSchema }, async (input) => {
   const r = await createBranch(input);
   refresh();
   return { id: r.id };
 });
 export const updateBranchAction = protectedAction(
-  { permission: "manageBranches", schema: BranchUpdateSchema.extend({ id }) },
+  { permission: "branches.edit", schema: BranchUpdateSchema.extend({ id }) },
   async ({ id, ...input }) => {
     await updateBranch(id, input);
     refresh();
@@ -46,14 +46,14 @@ export const updateBranchAction = protectedAction(
 );
 
 // hospitals
-export const createHospitalAction = protectedAction({ permission: "manageHospitals", schema: HospitalCreateSchema }, async (input) => {
+export const createHospitalAction = protectedAction({ permission: "hospitals.create", schema: HospitalCreateSchema }, async (input) => {
   const r = await createHospital(input);
   refresh();
   return { id: r.id };
 });
 export const updateHospitalAction = protectedAction(
   {
-    permission: "manageHospitals",
+    permission: "hospitals.edit",
     schema: HospitalUpdateSchema.extend({ id }),
   },
   async ({ id, ...input }) => {
@@ -65,7 +65,7 @@ export const updateHospitalAction = protectedAction(
 
 // employees + leave
 export const createEmployeeAction = protectedAction(
-  { permission: "manageEmployees", schema: EmployeeCreateSchema },
+  { permission: "employees.register", schema: EmployeeCreateSchema },
   async (input, user) => {
     const r = await createEmployee(input, user);
     refresh();
@@ -74,7 +74,7 @@ export const createEmployeeAction = protectedAction(
 );
 export const updateEmployeeAction = protectedAction(
   {
-    permission: "manageEmployees",
+    permission: "employees.edit",
     schema: EmployeeUpdateSchema.extend({ id }),
   },
   async ({ id, ...input }, user) => {
@@ -85,7 +85,7 @@ export const updateEmployeeAction = protectedAction(
 );
 export const addLeaveAction = protectedAction(
   {
-    permission: "manageEmployees",
+    permission: "employees.leave",
     schema: z.object({ employeeId: id }).and(LeaveCreateSchema),
   },
   async ({ employeeId, ...input }, user) => {
@@ -94,7 +94,7 @@ export const addLeaveAction = protectedAction(
     return null;
   },
 );
-export const deleteLeaveAction = protectedAction({ permission: "manageEmployees", schema: z.object({ id }) }, async ({ id }, user) => {
+export const deleteLeaveAction = protectedAction({ permission: "employees.leave", schema: z.object({ id }) }, async ({ id }, user) => {
   await deleteLeave(id, user);
   refresh();
   return null;
@@ -103,7 +103,7 @@ export const deleteLeaveAction = protectedAction({ permission: "manageEmployees"
 // customers + patients
 export const updateCustomerAction = protectedAction(
   {
-    permission: "manageCustomers",
+    permission: "customers.manage",
     schema: CustomerUpdateFields.extend({ id }).refine(altPhoneDiffers, ALT_PHONE_ISSUE),
   },
   async ({ id, ...input }) => {
@@ -113,7 +113,7 @@ export const updateCustomerAction = protectedAction(
   },
 );
 export const updatePatientAction = protectedAction(
-  { permission: "manageCustomers", schema: PatientUpdateSchema.extend({ id }) },
+  { permission: "customers.manage", schema: PatientUpdateSchema.extend({ id }) },
   async ({ id, ...input }) => {
     await updatePatient(id, input);
     refresh();
@@ -121,39 +121,48 @@ export const updatePatientAction = protectedAction(
   },
 );
 
-// users
-export const createUserAction = protectedAction({ permission: "manageUsers", schema: UserCreateSchema }, async (input) => {
-  const r = await createUser(input);
-  refresh();
-  return { id: r.id };
-});
-export const updateUserAction = protectedAction(
-  { permission: "manageUsers", schema: UserUpdateSchema.extend({ id }) },
-  async ({ id, ...input }, user) => {
-    await updateUser(id, input, user);
-    refresh();
-    return null;
-  },
-);
+// users + roles: see access.ts
 
 // settings
-export const updateSettingsAction = protectedAction({ permission: "manageSettings", schema: SettingsUpdateSchema }, async (input, user) => {
+export const updateSettingsAction = protectedAction({ permission: "settings.manage", schema: SettingsUpdateSchema }, async (input, user) => {
   await updateSettings(input, user);
   refresh();
   return null;
 });
 
 // packages (Director)
-export const createPackageAction = protectedAction({ permission: "managePackages", schema: PackageCreateSchema }, async (input) => {
+export const createPackageAction = protectedAction({ permission: "packages.manage", schema: PackageCreateSchema }, async (input) => {
   const r = await createPackage(input);
   refresh();
   return { id: r.id };
 });
 export const updatePackageAction = protectedAction(
-  { permission: "managePackages", schema: PackageUpdateSchema.extend({ id }) },
+  { permission: "packages.manage", schema: PackageUpdateSchema.extend({ id }) },
   async ({ id, ...input }) => {
     await updatePackage(id, input);
     refresh();
     return null;
   },
+);
+
+export const saveLogoAction = protectedAction({ permission: "settings.manage", schema: LogoSchema }, async ({ logo, kind }, user) => {
+  const r = await saveLogo(logo, user, kind);
+  revalidatePath("/", "layout"); // sidebar, login page and browser tab icon
+  return r;
+});
+
+export const removeLogoAction = protectedAction({ permission: "settings.manage", schema: RemoveLogoSchema }, async ({ kind }) => {
+  const r = await removeLogo(kind);
+  revalidatePath("/", "layout");
+  return r;
+});
+
+// employee document images (uploaded one at a time after the form is saved)
+export const addEmployeeDocumentAction = protectedAction(
+  { permission: ["employees.register", "employees.edit"], schema: DocumentUploadSchema.extend({ employeeId: id }) },
+  async ({ employeeId, ...input }, user) => addDocument(employeeId, input, user),
+);
+
+export const removeEmployeeDocumentAction = protectedAction({ permission: ["employees.register", "employees.edit"], schema: z.object({ id }) }, async ({ id }, user) =>
+  removeDocument(id, user),
 );

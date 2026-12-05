@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   };
   const user = await getCurrentUser();
   if (!user) return NextResponse.redirect(new URL("/login", req.url));
-  if (!hasPermission(user, "manageSettings")) return NextResponse.redirect(new URL("/no-access", req.url));
+  if (!hasPermission(user, "settings.manage")) return NextResponse.redirect(new URL("/no-access", req.url));
 
   const p = req.nextUrl.searchParams;
   if (p.get("error")) return back(`drive=error&msg=${encodeURIComponent(p.get("error") === "access_denied" ? "Google access was not allowed." : `Google said: ${p.get("error")}`)}`);

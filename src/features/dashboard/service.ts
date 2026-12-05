@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { BOOKING_STATUSES, type BookingStatus, bookings, bookingStatusLogs, customers, employees, invoices, patients, users } from "@/db/schema";
 import type { CurrentUser } from "@/lib/dal";
 import { addDays, today } from "@/lib/dates";
-import { assignableBranch, bookingScope, branchScope } from "@/lib/permissions";
+import { bookingScope, branchesForAny, branchScope, type BranchSet } from "@/lib/permissions";
 import { listAvailableEmployees } from "../employees/service";
 
 function emptyStatusMap() {
@@ -18,16 +18,16 @@ export async function getDashboard(date: string, user: CurrentUser) {
       .select({ status: bookings.status, total: count() })
       .from(bookings)
       // bookings running on this day (a multi-day booking counts on each of its days)
-      .where(and(lte(bookings.serviceDate, date), gte(bookings.endDate, date), bookingScope(user, bookings.branchId)))
+      .where(and(lte(bookings.serviceDate, date), gte(bookings.endDate, date), bookingScope(user, bookingBranches(user), bookings.branchId)))
       .groupBy(bookings.status),
     db
       .select({ total: count(), amount: sum(invoices.amount) })
       .from(invoices)
-      .where(and(eq(invoices.status, "generated"), branchScope(user, invoices.branchId))),
+      .where(and(eq(invoices.status, "generated"), branchScope(user, "invoices.view", invoices.branchId))),
     db
       .select({ total: count(), amount: sum(invoices.amount) })
       .from(invoices)
-      .where(and(eq(invoices.invoiceDate, date), branchScope(user, invoices.branchId))),
+      .where(and(eq(invoices.invoiceDate, date), branchScope(user, "invoices.view", invoices.branchId))),
   ]);
 
   const bookingsByStatus = emptyStatusMap();
@@ -48,7 +48,7 @@ export async function getDashboardScreen(user: CurrentUser) {
   const OUTLOOK_DAYS = 15;
   const weekEnd = addDays(t, OUTLOOK_DAYS - 1);
   const monthStart = `${t.slice(0, 7)}-01`;
-  const scope = bookingScope(user, bookings.branchId);
+  const scope = bookingScope(user, bookingBranches(user), bookings.branchId);
 
   const [summary, weekRows, monthRows, schedule, activity, free] = await Promise.all([
     getDashboard(t, user),
@@ -97,7 +97,7 @@ export async function getDashboardScreen(user: CurrentUser) {
       .where(scope)
       .orderBy(desc(bookingStatusLogs.id))
       .limit(6),
-    listAvailableEmployees(t, assignableBranch(user)),
+    listAvailableEmployees(t, freeEmployeeBranches(user)),
   ]);
 
   // 15-day outlook: days × statuses (the "Next 7 days" card uses the first 7)
@@ -116,4 +116,15 @@ export async function getDashboardScreen(user: CurrentUser) {
   ).map(([branch, n]) => ({ branch, count: n }));
 
   return { date: t, summary, week, monthMix, schedule, activity, freeToday: free.length, freeByBranch };
+}
+
+/** Dashboard booking figures: new bookings (no branch) + the branches of View bookings / reports. */
+function bookingBranches(user: CurrentUser): BranchSet {
+  return branchesForAny(user, ["bookings.view", "reports.view"]);
+}
+
+/** "Free today": employees of the branches the user may assign or view (undefined = all). */
+function freeEmployeeBranches(user: CurrentUser): number[] | undefined {
+  const set = branchesForAny(user, ["bookings.assign", "employees.view"]);
+  return set === "all" ? undefined : set;
 }

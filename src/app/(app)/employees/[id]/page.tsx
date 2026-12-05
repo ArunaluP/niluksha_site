@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
-import { ArrowLeft, CalendarOff, Check, FileSignature, Pencil, Phone, X } from "lucide-react";
+import { ArrowLeft, CalendarOff, Check, FileSignature, IdCard, Pencil, Phone, X } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EntityFormButton } from "@/components/app/entity-form";
@@ -8,17 +8,18 @@ import { ActionButton } from "@/components/ui/client";
 import { db } from "@/db";
 import { bookings, patients } from "@/db/schema";
 import { DOCUMENTS, HEARD_FROM_LABELS } from "@/features/employees/registration";
+import { listDocuments } from "@/features/employees/documents";
 import { getEmployeeDetail } from "@/features/employees/service";
 import { requirePermission } from "@/lib/dal";
 import { today } from "@/lib/dates";
 import { NotFoundError } from "@/lib/errors";
-import { hasPermission } from "@/lib/permissions";
+import { canAccessBranch } from "@/lib/permissions";
 import { addLeaveAction, deleteLeaveAction } from "../../_actions/records";
 
-export const metadata = { title: "Employee · Care Booking" };
+export const metadata = { title: "Employee · CareLink" };
 
 export default async function EmployeePage({ params }: PageProps<"/employees/[id]">) {
-  const user = await requirePermission("viewMasterData");
+  const user = await requirePermission("employees.view");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const e = await getEmployeeDetail(id, user).catch((err) => {
@@ -26,14 +27,17 @@ export default async function EmployeePage({ params }: PageProps<"/employees/[id
     throw err;
   });
   const t = today();
+  const documents = await listDocuments(id, user);
   const upcoming = await db
       .select({ id: bookings.id, bookingNo: bookings.bookingNo, serviceDate: bookings.serviceDate, days: bookings.days, startTime: bookings.startTime, status: bookings.status, patientName: patients.fullName })
       .from(bookings)
       .innerJoin(patients, eq(patients.id, bookings.patientId))
-      .where(and(eq(bookings.employeeId, id), gte(bookings.endDate, t), inArray(bookings.status, ["assigned", "delivered", "invoice_printed"])))
+      .where(and(eq(bookings.employeeId, id), gte(bookings.endDate, t), inArray(bookings.status, ["assigned", "in_service", "delivered", "invoice_printed"])))
       .orderBy(asc(bookings.serviceDate))
       .limit(10);
-  const canEdit = hasPermission(user, "manageEmployees");
+  const canEdit = canAccessBranch(user, "employees.edit", e.branchId);
+  const canPrint = canAccessBranch(user, "employees.print", e.branchId);
+  const canLeave = canAccessBranch(user, "employees.leave", e.branchId);
 
   return (
     <div>
@@ -56,12 +60,19 @@ export default async function EmployeePage({ params }: PageProps<"/employees/[id
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <LinkButton href={`/employees/${e.id}/form`} variant="secondary">
-            <FileSignature size={15} /> Print form (English)
-          </LinkButton>
-          <LinkButton href={`/employees/${e.id}/form?lang=si`} variant="secondary">
-            <FileSignature size={15} /> Print form (සිංහල)
-          </LinkButton>
+          {canPrint && (
+            <>
+              <LinkButton href={`/employees/${e.id}/form`} variant="secondary">
+                <FileSignature size={15} /> Print form (English)
+              </LinkButton>
+              <LinkButton href={`/employees/${e.id}/form?lang=si`} variant="secondary">
+                <FileSignature size={15} /> Print form (සිංහල)
+              </LinkButton>
+              <LinkButton href={`/employees/${e.id}/id-card`} variant="secondary">
+                <IdCard size={15} /> ID card
+              </LinkButton>
+            </>
+          )}
           {canEdit && (
             <LinkButton href={`/employees/${e.id}/edit`} variant="secondary">
               <Pencil size={14} /> Edit
@@ -139,14 +150,37 @@ export default async function EmployeePage({ params }: PageProps<"/employees/[id
               )}
             </Row>
           </dl>
-          <div className="mt-3 mb-1.5 text-xs font-medium text-muted">Documents received</div>
-          <ul className="space-y-1">
-            {DOCUMENTS.map((d) => (
-              <li key={d.key} className={cn("flex items-center gap-2", e[d.key] ? "text-ink" : "text-muted")}>
-                {e[d.key] ? <Check size={14} className="text-emerald-600" /> : <X size={14} className="text-slate-300" />}
-                {d.label}
-              </li>
-            ))}
+          <div className="mt-3 mb-1.5 text-xs font-medium text-muted">Attachments</div>
+          <ul className="space-y-2">
+            {DOCUMENTS.map((d) => {
+              const imgs = documents.filter((x) => x.docKey === d.key);
+              return (
+                <li key={d.key}>
+                  <div className={cn("flex items-center gap-2", e[d.key] ? "text-ink" : "text-muted")}>
+                    {e[d.key] ? <Check size={14} className="text-emerald-600" /> : <X size={14} className="text-slate-300" />}
+                    {d.label}
+                    {e[d.key] && imgs.length === 0 && <span className="text-[11px] text-amber-700">· no image</span>}
+                  </div>
+                  {imgs.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1.5 pl-[22px]">
+                      {imgs.map((img, i) => (
+                        <a
+                          key={img.id}
+                          href={`/api/employee-documents/${img.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`${d.label} ${i + 1} · ${niceDateTime(img.createdAt)}${img.uploadedByName ? ` · ${img.uploadedByName}` : ""}`}
+                          className="block h-11 w-11 overflow-hidden rounded-md border border-white bg-white shadow-sm transition hover:ring-2 hover:ring-accent/40"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element -- our own image API */}
+                          <img src={`/api/employee-documents/${img.id}`} alt={`${d.label} ${i + 1}`} className="h-full w-full object-cover" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <div className={cn("mt-4 rounded-xl p-3 text-xs", e.rulesAgreedAt ? "bg-emerald-50/80 text-emerald-900" : "bg-amber-50/80 text-amber-900")}>
             {e.rulesAgreedAt ? (
@@ -169,7 +203,7 @@ export default async function EmployeePage({ params }: PageProps<"/employees/[id
             title="Leave"
             subtitle="Days this employee can't be assigned"
             action={
-              canEdit && (
+              canLeave && (
                 <EntityFormButton
                   mode="create"
                   title="Add leave"
@@ -202,7 +236,7 @@ export default async function EmployeePage({ params }: PageProps<"/employees/[id
                     {l.toDate < t && " · past"}
                   </div>
                 </div>
-                {canEdit && (
+                {canLeave && (
                   <ActionButton action={deleteLeaveAction} input={{ id: l.id }} variant="ghost" confirm="Delete this leave record?" success="Leave removed">
                     Remove
                   </ActionButton>

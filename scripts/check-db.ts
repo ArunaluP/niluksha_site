@@ -9,8 +9,9 @@ import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
 import * as schema from "../src/db/schema";
 
 const EXPECTED_TABLES = [
-  "booking_links", "booking_status_logs", "bookings", "branches", "customers", "employee_leaves", "employee_photos", "employees", "export_logs", "google_drive_connection",
-  "hospitals", "invoice_links", "invoices", "packages", "patients", "sequences", "settings", "users",
+  "app_images", "booking_days", "booking_links", "booking_status_logs", "bookings", "branches", "customers", "employee_documents", "employee_leaves", "employee_photos", "employees", "export_logs", "google_drive_connection",
+  "hospitals", "invoice_links", "invoices", "packages", "patients", "role_permission_branches", "role_permissions", "roles", "sequences", "settings",
+  "user_branches", "users",
 ];
 
 async function main() {
@@ -45,10 +46,12 @@ async function main() {
   await compareWithDrizzle(conn);
 
   if (names.includes("users")) {
-    const [[admins]] = (await conn.query("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND is_active=1")) as unknown as [
+    const [[admins]] = (await conn.query(
+      "SELECT COUNT(*) AS n FROM users u JOIN roles r ON r.id = u.role_id WHERE r.is_super_admin = 1 AND u.is_active = 1",
+    )) as unknown as [
       { n: number }[],
     ];
-    if (admins.n === 0) console.log('! No admin login yet. Run: npm run create-user -- --email ... --name "..." --password "..."');
+    if (admins.n === 0) console.log('! No Super Admin login yet. Run: npm run create-user -- --email ... --name "..." --password "..."');
   }
 
   await conn.end();

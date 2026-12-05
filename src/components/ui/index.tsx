@@ -113,6 +113,7 @@ const STATUS_STYLES: Record<string, { label: string; cls: string }> = {
   pending: { label: "Pending", cls: "bg-amber-100/80 text-amber-800 border-amber-200" },
   confirmed: { label: "Confirmed", cls: "bg-sky-100/80 text-sky-800 border-sky-200" },
   assigned: { label: "Assigned", cls: "bg-violet-100/80 text-violet-800 border-violet-200" },
+  in_service: { label: "In service", cls: "bg-teal-100/80 text-teal-800 border-teal-200" },
   delivered: { label: "Delivered", cls: "bg-emerald-100/80 text-emerald-800 border-emerald-200" },
   invoice_printed: { label: "Invoice printed", cls: "bg-slate-100/90 text-slate-700 border-slate-200" },
   ignored: { label: "Ignored", cls: "bg-rose-100/80 text-rose-700 border-rose-200" },
@@ -126,6 +127,7 @@ export const STATUS_DOT: Record<string, string> = {
   pending: "bg-amber-400",
   confirmed: "bg-sky-400",
   assigned: "bg-violet-500",
+  in_service: "bg-teal-500",
   delivered: "bg-emerald-500",
   invoice_printed: "bg-slate-400",
   ignored: "bg-rose-400",
@@ -179,21 +181,22 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 // ---------------------------------------------------------------- Table
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("overflow-x-auto scroll-thin", className)}>
-      <table className="w-full border-separate border-spacing-0 text-sm">{children}</table>
+    <div className={cn("glass-rows-wrap mx-3 mb-3 overflow-x-auto rounded-2xl px-2 pb-1.5 scroll-thin first:mt-3", className)}>
+      {/* each body row is a separate glass card (styles: .glass-rows in globals.css) */}
+      <table className="glass-rows w-full text-sm">{children}</table>
     </div>
   );
 }
 export function Th({ children, className }: { children?: ReactNode; className?: string }) {
   return (
-    <th className={cn("border-b border-indigo-100/70 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted", className)}>
+    <th className={cn("px-4 pb-1 pt-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted", className)}>
       {children}
     </th>
   );
 }
 export function Td({ children, className, colSpan }: { children?: ReactNode; className?: string; colSpan?: number }) {
   return (
-    <td colSpan={colSpan} className={cn("border-b border-indigo-100/50 px-4 py-3 align-middle", className)}>
+    <td colSpan={colSpan} className={cn("px-4 py-3 align-middle", className)}>
       {children}
     </td>
   );

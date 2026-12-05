@@ -7,27 +7,29 @@ import { db } from "@/db";
 import { branches, DESIGNATIONS } from "@/db/schema";
 import { EmployeeListQuery, listEmployees } from "@/features/employees/service";
 import { requirePermission } from "@/lib/dal";
-import { hasPermission } from "@/lib/permissions";
+import { branchesFor, hasPermission } from "@/lib/permissions";
 
-export const metadata = { title: "Employees · Care Booking" };
+export const metadata = { title: "Employees · CareLink" };
 
 type Row = { id: number; empNo: string; fileNo: string | null; photoAt: Date | null; fullName: string; designation: string; branchId: number; branchName: string; phone: string; nic: string | null; status: string };
 
 export default async function EmployeesPage({ searchParams }: PageProps<"/employees">) {
-  const user = await requirePermission("viewMasterData");
+  const user = await requirePermission("employees.view", "employees.register");
   const raw = Object.fromEntries(Object.entries(await searchParams).filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const parsed = EmployeeListQuery.safeParse(raw);
   const q = parsed.success ? parsed.data : EmployeeListQuery.parse({});
   const [data, branchList] = await Promise.all([listEmployees(q, user), db.select({ id: branches.id, name: branches.name }).from(branches).orderBy(asc(branches.name))]);
   const items = data.items as Row[];
-  const canEdit = hasPermission(user, "manageEmployees");
-  const isManager = user.role === "branch_manager";
+  const canEdit = hasPermission(user, "employees.register");
+  const viewSet = branchesFor(user, "employees.view");
+  const allBranches = viewSet === "all";
+  const visibleBranches = allBranches ? branchList : branchList.filter((b) => viewSet.includes(b.id));
 
   return (
     <div>
       <PageHeader
         title="Employees"
-        subtitle={isManager ? "Staff of your branch: register, edit and record leave" : "Caregivers, nurses and office staff across all branches"}
+        subtitle={allBranches ? "Caregivers, nurses and office staff across all branches" : "Staff of your branches"}
         actions={
           canEdit && (
             <LinkButton href="/employees/new">
@@ -46,11 +48,11 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
               <FilterLink key={d} href={withParams("/employees", raw, { designation: d, page: undefined })} active={raw.designation === d} label={d} />
             ))}
           </Card>
-          {!isManager && (
+          {visibleBranches.length > 1 && (
             <Card className="p-4">
               <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted">Branch</div>
               <FilterLink href={withParams("/employees", raw, { branchId: undefined, page: undefined })} active={!raw.branchId} label="All branches" />
-              {branchList.map((b) => (
+              {visibleBranches.map((b) => (
                 <FilterLink key={b.id} href={withParams("/employees", raw, { branchId: b.id, page: undefined })} active={raw.branchId === String(b.id)} label={b.name} />
               ))}
             </Card>

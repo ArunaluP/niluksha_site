@@ -2,16 +2,18 @@
  * Create (or reset) a login from the terminal.
  *
  *   npm run create-user -- --email admin@company.lk --name "System Admin" --password "Admin@1234"
- *   npm run create-user -- --email mgr@company.lk --name "Kadawatha Manager" --password "Pass@1234" --role branch_manager --branch 1
+ *   npm run create-user -- --email mgr@company.lk --name "Kadawatha Manager" --password "Pass@1234" --role "Branch Manager" --branch 1
  *
- * If the email already exists, its password/role/branch are updated (handy if you forget a password).
+ * --role is a role name (default: Super Admin). --branch (repeatable or "1,2") sets the user's branches.
+ * If the email already exists, its password/role/branches are updated, and the account is
+ * enabled and unlocked (handy if you forget a password).
  */
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { parseArgs } from "node:util";
-import { USER_ROLES, users, type UserRole } from "../src/db/schema";
+import { roles, userBranches, users } from "../src/db/schema";
 
 async function main() {
   const { values } = parseArgs({
@@ -19,20 +21,17 @@ async function main() {
       email: { type: "string" },
       name: { type: "string" },
       password: { type: "string" },
-      role: { type: "string", default: "admin" },
-      branch: { type: "string" },
+      role: { type: "string" },
+      branch: { type: "string", multiple: true },
     },
   });
 
   const email = values.email?.trim().toLowerCase();
-  const role = values.role as UserRole;
   if (!email || !values.name || !values.password) {
-    throw new Error('Usage: npm run create-user -- --email a@b.lk --name "Name" --password "Secret123" [--role admin|call_center|branch_manager] [--branch 1]');
+    throw new Error('Usage: npm run create-user -- --email a@b.lk --name "Name" --password "Secret123" [--role "Role name"] [--branch 1]');
   }
-  if (!USER_ROLES.includes(role)) throw new Error(`--role must be one of: ${USER_ROLES.join(", ")}`);
   if (values.password.length < 8) throw new Error("Password must be at least 8 characters.");
-  const branchId = values.branch ? Number(values.branch) : null;
-  if (role === "branch_manager" && !branchId) throw new Error("A branch_manager needs --branch <branch id>.");
+  const branchIds = [...new Set((values.branch ?? []).flatMap((b) => b.split(",")).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is missing. Check .env.local");
   const pool = mysql.createPool({ uri: process.env.DATABASE_URL, timezone: "Z" });
@@ -42,15 +41,32 @@ async function main() {
   });
   const db = drizzle(pool);
 
+  const allRoles = await db.select({ id: roles.id, name: roles.name, isSuperAdmin: roles.isSuperAdmin }).from(roles).orderBy(asc(roles.id));
+  const role = values.role
+    ? allRoles.find((r) => r.name.toLowerCase() === values.role!.trim().toLowerCase())
+    : allRoles.find((r) => r.isSuperAdmin);
+  if (!role) throw new Error(`--role must be one of: ${allRoles.map((r) => `"${r.name}"`).join(", ")}`);
+
   const passwordHash = await bcrypt.hash(values.password, 10);
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
 
+  let userId: number;
   if (existing) {
-    await db.update(users).set({ name: values.name, passwordHash, role, branchId, isActive: true }).where(eq(users.id, existing.id));
-    console.log(`✔ Updated user #${existing.id} (${email}) — role: ${role}`);
+    userId = existing.id;
+    await db
+      .update(users)
+      .set({ name: values.name, passwordHash, roleId: role.id, isActive: true, failedLogins: 0, lockedUntil: sql`NULL` })
+      .where(eq(users.id, userId));
+    console.log(`✔ Updated user #${userId} (${email}) — role: ${role.name}`);
   } else {
-    const [res] = await db.insert(users).values({ name: values.name, email, passwordHash, role, branchId });
-    console.log(`✔ Created user #${res.insertId} (${email}) — role: ${role}`);
+    const [res] = await db.insert(users).values({ name: values.name, email, passwordHash, roleId: role.id });
+    userId = res.insertId;
+    console.log(`✔ Created user #${userId} (${email}) — role: ${role.name}`);
+  }
+  if (values.branch) {
+    await db.delete(userBranches).where(eq(userBranches.userId, userId));
+    if (branchIds.length) await db.insert(userBranches).values(branchIds.map((branchId) => ({ userId, branchId })));
+    console.log(`  branches: ${branchIds.join(", ") || "none"}`);
   }
   await pool.end();
 }

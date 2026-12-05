@@ -49,6 +49,7 @@ type MySqlError = { code?: string; errno?: number; sqlMessage?: string };
 const UNIQUE_KEY_MESSAGES: Record<string, string> = {
   uq_bookings_busy: "This employee is already booked on that date.",
   uq_users_email: "A user with this email already exists.",
+  uq_roles_name: "A role with this name already exists.",
   uq_branches_code: "A branch with this code already exists.",
   uq_employees_emp_no: "This employee number is already used.",
   uq_employees_nic: "An employee with this NIC is already registered.",

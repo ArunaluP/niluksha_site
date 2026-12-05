@@ -23,17 +23,25 @@ export const DISTRICTS = [
   "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya",
 ] as const;
 
-/** Documents handed over at registration (ticked = received). */
+/**
+ * Attachments handed over at registration (ticked = has an image). The client decides what
+ * each one holds, so they are just numbered. The keys are the original document columns
+ * (GN certificate = Attachment 1 … Birth certificate = Attachment 5), so images saved
+ * earlier keep their place.
+ */
 export const DOCUMENTS = [
-  { key: "docGnCertificate", label: "Grama Niladhari certificate" },
-  { key: "docNicCopy", label: "NIC copy" },
-  { key: "docPoliceCertificate", label: "Police certificate" },
-  { key: "docCharacterCertificate", label: "Character certificate" },
-  { key: "docBirthCertificate", label: "Birth certificate" },
+  { key: "docGnCertificate", label: "Attachment 1" },
+  { key: "docNicCopy", label: "Attachment 2" },
+  { key: "docPoliceCertificate", label: "Attachment 3" },
+  { key: "docCharacterCertificate", label: "Attachment 4" },
+  { key: "docBirthCertificate", label: "Attachment 5" },
 ] as const;
 export type DocumentKey = (typeof DOCUMENTS)[number]["key"];
 
-/** Rules on the form ("Rules & agreement"). */
+/**
+ * Rules on the form ("Rules & agreement"). Only Caregivers have rules; every other type
+ * signs just the declaration ("Agreement") — use rulesFor(designation).
+ */
 export const RULES = [
   "If caught intoxicated — fine Rs. 5,000.",
   "Looking after two patients without permission — fine Rs. 3,000.",
@@ -43,12 +51,23 @@ export const RULES = [
   "When leaving the company, the employee must come to the head office and hand in a resignation.",
 ] as const;
 
+/** Types that get the rules and the full declaration (about patients). */
+export const FULL_RULES_DESIGNATIONS = ["Caregiver"] as const;
+export const hasFullRules = (designation: string | null | undefined) => (FULL_RULES_DESIGNATIONS as readonly string[]).includes(designation ?? "");
+
+/** The rules for this employee type (English or Sinhala); none for non-caregivers. */
+export function rulesFor(designation: string | null | undefined, si = false): readonly string[] {
+  return hasFullRules(designation) ? (si ? RULES_SI : RULES) : [];
+}
+
 /** The declaration the employee signs, with the company name from Settings. */
-export function declarationText(company: string) {
+export function declarationText(company: string, designation: string | null | undefined) {
   const name = company.trim() || "the company";
   return (
-    `I, the above-named, join ${name} from the date above and agree to the rules above. ` +
-    "I will not work dishonestly, or against the company's rules, with the patients the company assigns to me. " +
+    (hasFullRules(designation)
+      ? `I, the above-named, join ${name} from the date above and agree to the rules above. ` +
+        "I will not work dishonestly, or against the company's rules, with the patients the company assigns to me. "
+      : "I will not work dishonestly or against the company's rules. ") +
     "If I am found doing so, I agree to pay back to the company the money paid to me from my first day of work to my last day, " +
     "and I give my consent to any legal action needed for this."
   );
@@ -58,6 +77,12 @@ export function declarationText(company: string) {
 export const PHOTO_SIZE = 480;
 /** Largest photo the server accepts (decoded bytes). */
 export const PHOTO_MAX_BYTES = 600 * 1024;
+
+/** Document images: up to this many per document, resized in the browser (longest side, px). */
+export const DOC_IMAGES_MAX = 5;
+export const DOC_IMAGE_SIDE = 1600;
+/** Largest document image the server accepts (decoded bytes); the browser aims for ~300–500 KB. */
+export const DOC_IMAGE_MAX_BYTES = 700 * 1024;
 
 /* ---------------------------------------------------------------------------
  * Sinhala versions — the wording of the company's paper form, for the Sinhala print.
@@ -74,11 +99,11 @@ export const HEARD_FROM_LABELS_SI: Record<HeardFrom, string> = {
 };
 
 export const DOCUMENT_LABELS_SI: Record<DocumentKey, string> = {
-  docGnCertificate: "ග්‍රාම නිලධාරී සහතිකය",
-  docNicCopy: "හැඳුනුම්පත් පිටපත",
-  docPoliceCertificate: "පොලිස් සහතිකය",
-  docCharacterCertificate: "චරිත සහතිකය",
-  docBirthCertificate: "උප්පැන්න සහතිකය",
+  docGnCertificate: "ඇමුණුම 1",
+  docNicCopy: "ඇමුණුම 2",
+  docPoliceCertificate: "ඇමුණුම 3",
+  docCharacterCertificate: "ඇමුණුම 4",
+  docBirthCertificate: "ඇමුණුම 5",
 };
 
 export const RULES_SI = [
@@ -91,12 +116,14 @@ export const RULES_SI = [
 ] as const;
 
 /** The Sinhala declaration, with the Sinhala company name from Settings (or the English one). */
-export function declarationTextSi(company: string) {
+export function declarationTextSi(company: string, designation: string | null | undefined) {
   const name = company.trim();
   const joins = name ? `${name} ආයතනයට` : "ආයතනයට";
   return (
-    `ඉහත නම සඳහන් මා අද දින සිට ${joins} බැඳී රාජකාරී කටයුතු සිදු කරන අතර, ඉහත සඳහන් නීතිරීති සඳහා මා එකඟ වන බවත්, ` +
-    "ආයතනයෙන් මා වෙත ලබා දෙන රෝගීන් වෙත ආයතනික නීතිරීති වලට පටහැනිව හෝ වංචනිකව සේවය නොකරන බවත්, " +
+    (hasFullRules(designation)
+      ? `ඉහත නම සඳහන් මා අද දින සිට ${joins} බැඳී රාජකාරී කටයුතු සිදු කරන අතර, ඉහත සඳහන් නීතිරීති සඳහා මා එකඟ වන බවත්, ` +
+        "ආයතනයෙන් මා වෙත ලබා දෙන රෝගීන් වෙත ආයතනික නීතිරීති වලට පටහැනිව හෝ වංචනිකව සේවය නොකරන බවත්, "
+      : "මා ආයතනික නීතිරීති වලට පටහැනිව හෝ වංචනිකව සේවය නොකරන බවත්, ") +
     "එසේ සේවය කරන බවට අසුවුවහොත් සේවය ආරම්භක දින සිට අවසන් දින දක්වා ගෙවූ මුදල් ආයතනයට ආපසු ගෙවීමට එකඟ වන බවත්, " +
     "ඒ සඳහා අවශ්‍ය නීතිමය ක්‍රියාමාර්ග ගැනීමට මාගේ එකඟත්වය ලබා දෙන බවත් මෙයින් සහතික කරමි."
   );

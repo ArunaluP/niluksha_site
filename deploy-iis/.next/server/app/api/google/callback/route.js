@@ -1,0 +1,12 @@
+var R=require("../../../../chunks/[turbopack]_runtime.js")("server/app/api/google/callback/route.js")
+R.c("server/chunks/[externals]__1ekddv__1yhuo._.js")
+R.c("server/chunks/src_lib_0bsrr2zpu5k8b._.js")
+R.c("server/chunks/_1bhc4tnqcbcw7._.js")
+R.c("server/chunks/src_features_drive_service_ts_1stq9efxo8m56._.js")
+R.c("server/chunks/[root-of-the-server]__1k8kywkg5khv_._.js")
+R.c("server/chunks/_0udq47-tajztt._.js")
+R.c("server/chunks/_0zhqw8ilq2z2o._.js")
+R.c("server/chunks/_0b-qvmn9a4mun._.js")
+R.c("server/chunks/_next-internal_server_app_api_google_callback_route_actions_1rllp3d89n_mj.js")
+R.m(48576)
+module.exports=R.m(48576).exports

@@ -5,12 +5,12 @@ import { Avatar, Button, Card, EmptyState, LinkButton, PageHeader, Table, Td, Th
 import { CustomerListQuery, searchCustomers } from "@/features/customers/service";
 import { requirePermission } from "@/lib/dal";
 
-export const metadata = { title: "Customers · Care Booking" };
+export const metadata = { title: "Customers · CareLink" };
 
 type Row = { id: number; customerNo: string; fullName: string; nic: string | null; phone: string; altPhone: string | null; city: string | null; patientCount: number };
 
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
-  await requirePermission("manageCustomers");
+  await requirePermission("customers.view");
   const raw = Object.fromEntries(Object.entries(await searchParams).filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const parsed = CustomerListQuery.safeParse(raw);
   const q = parsed.success ? parsed.data : CustomerListQuery.parse({});

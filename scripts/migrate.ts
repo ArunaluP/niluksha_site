@@ -54,6 +54,11 @@ const MIGRATIONS: { file: string; what: string; done: (c: Conn) => Promise<boole
   { file: "013_booking_days.sql", what: "bookings for several days", done: (c) => hasColumn(c, "bookings", "days") },
   { file: "014_employee_registration.sql", what: "employee registration form + photo", done: (c) => hasTable(c, "employee_photos") },
   { file: "015_booking_links.sql", what: "booking confirmation on WhatsApp", done: (c) => hasTable(c, "booking_links") },
+  { file: "016_roles.sql", what: "custom roles + branch permissions, login lock", done: (c) => hasTable(c, "roles") },
+  { file: "017_delivery.sql", what: "delivery per day (care started), real start time", done: (c) => hasTable(c, "booking_days") },
+  { file: "018_company_logo.sql", what: "company logo (Settings) for the employee ID card", done: (c) => hasTable(c, "app_images") },
+  { file: "019_employee_documents.sql", what: "images of the documents handed over at registration", done: (c) => hasTable(c, "employee_documents") },
+  { file: "020_activity_log.sql", what: "activity log (who did what, per module)", done: (c) => hasTable(c, "activity_logs") },
 ];
 
 /** The files say `USE care_booking;` — drop it so the script works on the database in DATABASE_URL. */

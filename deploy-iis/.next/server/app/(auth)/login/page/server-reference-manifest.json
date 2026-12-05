@@ -1,0 +1,15 @@
+{
+  "node": {
+    "6029413de5c97de682d247a2137cb46e023a72df77": {
+      "workers": {
+        "app/(auth)/login/page": {
+          "moduleId": 46215,
+          "async": false
+        }
+      },
+      "exportedName": "login",
+      "filename": "src/app/(auth)/login/actions.ts"
+    }
+  },
+  "edge": {}
+}

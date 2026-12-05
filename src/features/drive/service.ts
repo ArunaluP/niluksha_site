@@ -1,5 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
+import { logActivity, noteActivity } from "@/lib/activity";
 import { db } from "@/db";
 import { googleDriveConnection, users } from "@/db/schema";
 import type { CurrentUser } from "@/lib/dal";
@@ -9,9 +10,9 @@ import { open, seal } from "@/lib/secret-box";
 
 /**
  * Google Drive for report exports ("Option A"):
- * the Director clicks "Connect Google Drive" once in Settings, signs in to Google
+ * the administrator clicks "Connect Google Drive" once in Settings, signs in to Google
  * and allows access. Google returns a refresh token; we keep it encrypted and use
- * it to upload exported Excel files into the folder the Director pasted.
+ * it to upload exported Excel files into the folder the administrator pasted.
  * Staff never sign in to Google; the app's own login is unchanged.
  *
  * Needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.local
@@ -29,7 +30,7 @@ const URLS = {
   upload: TEST_BASE ? `${TEST_BASE}/upload/drive/v3/files` : "https://www.googleapis.com/upload/drive/v3/files",
 };
 
-/** drive = write into a folder the Director picks; email = show which account is connected. */
+/** drive = write into a folder the administrator picks; email = show which account is connected. */
 const SCOPES = ["https://www.googleapis.com/auth/drive", "openid", "email"];
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 
@@ -47,7 +48,7 @@ function credentials() {
 }
 
 /**
- * Where Google sends the Director back after "Allow". Must be listed EXACTLY in the
+ * Where Google sends the administrator back after "Allow". Must be listed EXACTLY in the
  * Google Cloud OAuth client. GOOGLE_REDIRECT_URI wins; otherwise the address the
  * browser used (works for http://localhost:3000 and a fixed domain).
  */
@@ -126,6 +127,7 @@ export async function completeConnect(code: string, origin: string, user: Curren
   if (prev) await db.update(googleDriveConnection).set(values).where(eq(googleDriveConnection.id, 1));
   else await db.insert(googleDriveConnection).values({ id: 1, ...values });
   tokenCache = null;
+  await logActivity({ user, action: "settings.manage", summary: `Connected Google Drive (${email})`, entity: { type: "settings", ref: "google-drive" } });
   return email;
 }
 
@@ -138,6 +140,7 @@ export async function disconnectDrive() {
     await fetch(URLS.revoke, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token }) }).catch(() => {});
   }
   await db.delete(googleDriveConnection).where(eq(googleDriveConnection.id, 1));
+  noteActivity({ summary: `Disconnected Google Drive (${row.accountEmail})`, entity: { type: "settings", ref: "google-drive" } });
   tokenCache = null;
 }
 
@@ -153,7 +156,7 @@ async function accessToken() {
   if (tokenCache && tokenCache.expires > Date.now() + 60_000) return tokenCache.token;
   const { clientId, clientSecret } = credentials();
   const [row] = await db.select().from(googleDriveConnection).where(eq(googleDriveConnection.id, 1));
-  if (!row) throw new AppError("Google Drive isn't connected. Ask the Director to connect it in Settings.");
+  if (!row) throw new AppError("Google Drive isn't connected. Ask the administrator to connect it in Settings.");
   const refresh = open(row.refreshTokenEnc);
   if (!refresh) {
     await markBroken("The stored Google key can't be read (the server's SESSION_SECRET changed). Reconnect Google Drive.");
@@ -168,7 +171,7 @@ async function accessToken() {
   if (!res.ok || !tok.access_token) {
     if (tok.error === "invalid_grant") {
       await markBroken("Google access was removed or expired. Reconnect Google Drive.");
-      throw new AppError("Google Drive access was removed or expired. Ask the Director to reconnect it in Settings.");
+      throw new AppError("Google Drive access was removed or expired. Ask the administrator to reconnect it in Settings.");
     }
     throw new AppError(`Couldn't reach Google Drive (${tok.error ?? res.status}). Try again.`);
   }
@@ -212,6 +215,7 @@ export async function setDriveFolder(link: string) {
     .update(googleDriveConnection)
     .set({ folderId, folderName: f.name ?? "Folder", folderLink: link.trim().slice(0, 500), lastError: null })
     .where(eq(googleDriveConnection.id, 1));
+  noteActivity({ summary: `Set the Google Drive folder to "${f.name ?? "Folder"}"`, entity: { type: "settings", ref: "google-drive" } });
   return { folderId, folderName: f.name ?? "Folder" };
 }
 
@@ -236,8 +240,8 @@ async function subFolder(parentId: string, name: string) {
  */
 export async function uploadToDrive(file: { name: string; mimeType: string; data: Buffer; month: string }) {
   const [row] = await db.select().from(googleDriveConnection).where(eq(googleDriveConnection.id, 1));
-  if (!row) throw new AppError("Google Drive isn't connected. Ask the Director to connect it in Settings.");
-  if (!row.folderId) throw new AppError("No Google Drive folder is set. Ask the Director to paste the folder link in Settings.");
+  if (!row) throw new AppError("Google Drive isn't connected. Ask the administrator to connect it in Settings.");
+  if (!row.folderId) throw new AppError("No Google Drive folder is set. Ask the administrator to paste the folder link in Settings.");
 
   const parent = await subFolder(row.folderId, file.month);
   const boundary = `cb-${Date.now().toString(36)}`;
@@ -254,14 +258,14 @@ export async function uploadToDrive(file: { name: string; mimeType: string; data
   });
   if (res.status === 404) {
     await markBroken("The Drive folder was deleted or access to it was removed. Paste a folder link again.");
-    throw new AppError("The Google Drive folder can't be found any more. Ask the Director to set the folder again in Settings.");
+    throw new AppError("The Google Drive folder can't be found any more. Ask the administrator to set the folder again in Settings.");
   }
   if (!res.ok) throw new AppError(`Upload to Google Drive failed: ${out.error?.message ?? res.status}`);
   return { id: out.id as string, link: (out.webViewLink as string | undefined) ?? `https://drive.google.com/file/d/${out.id}/view` };
 }
 
 /** What the Excel pop-up needs to know for this user. */
-export async function driveInfoFor(user: { role: CurrentUser["role"] }) {
+export async function driveInfoFor(user: CurrentUser) {
   const s = await getDriveStatus();
-  return { ready: s.ready, connected: s.connected, folderName: s.folderName ?? null, canSave: hasPermission(user, "saveReportsToDrive") };
+  return { ready: s.ready, connected: s.connected, folderName: s.folderName ?? null, canSave: hasPermission(user, "reports.drive"), canDownload: hasPermission(user, "reports.export") };
 }

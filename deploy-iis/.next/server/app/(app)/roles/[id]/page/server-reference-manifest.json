@@ -1,0 +1,115 @@
+{
+  "node": {
+    "0043810288793f985572a4fb985644be0d81870734": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "logout",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "6029413de5c97de682d247a2137cb46e023a72df77": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "login",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "7f189bec4506838518388943c786d166f76daff667": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "deleteRoleAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7f3edc8293b1691468f075cdbaf52ad499a25ed926": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "updateUserAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7f3eee7989fd8b61ce9fc6fdd7ad8eef87523b4422": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "duplicateRoleAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7f44e4470d07d2caf731d1cb44f259466fdc0853fb": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "resetPasswordAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7f4cfffd9e1d83feb0a02e67a63a8d3ee6e620ea46": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "unlockUserAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7f8166036f5a12692da6db310f2028129a22413d72": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "updateRoleAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7f9b6b24db628baceb6b121e8cc86e41b3dbc95f4f": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "createUserAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7f9c3a4eceaa9714f939ac7560cff4f18e1d932bcf": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "createRoleAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    },
+    "7fd2c74d68a44ad85096587018c33550e5aa71f4ff": {
+      "workers": {
+        "app/(app)/roles/[id]/page": {
+          "moduleId": 96193,
+          "async": false
+        }
+      },
+      "exportedName": "setRoleActiveAction",
+      "filename": "src/app/(app)/_actions/access.ts"
+    }
+  },
+  "edge": {}
+}

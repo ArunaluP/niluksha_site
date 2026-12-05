@@ -1,22 +1,24 @@
-import { CloudUpload, ExternalLink, MonitorDown, Package } from "lucide-react";
+import { CloudUpload, ExternalLink, ImageIcon, MonitorDown, Package } from "lucide-react";
 import { Card, CardHeader, LinkButton, niceDateTime, PageHeader } from "@/components/ui";
 import { getDriveStatus } from "@/features/drive/service";
 import { recentExports } from "@/features/exports/service";
+import { brandVersions } from "@/features/settings/service";
 import { requirePermission } from "@/lib/dal";
 import { getSettings } from "@/lib/settings";
 import { DriveCard } from "./drive-card";
+import { LogoCard } from "./logo-card";
 import { SettingsForm } from "./settings-form";
 
-export const metadata = { title: "Settings · Care Booking" };
+export const metadata = { title: "Settings · CareLink" };
 
 const REPORT_LABEL = { activity: "Customer report", employees: "Employee report", employee: "One employee" } as const;
 
 export default async function SettingsPage() {
-  await requirePermission("manageSettings");
-  const [s, drive, exports] = await Promise.all([getSettings(), getDriveStatus(), recentExports(10)]);
+  await requirePermission("settings.manage");
+  const [s, drive, exports, logo] = await Promise.all([getSettings(), getDriveStatus(), recentExports(10), brandVersions()]);
   return (
     <div className="max-w-3xl space-y-4">
-      <PageHeader title="Settings" subtitle="Company details, Google Drive for report exports" />
+      <PageHeader title="Settings" subtitle="Company details and logo, Google Drive for report exports" />
       <Card strong className="p-6">
         <SettingsForm
           initial={{
@@ -33,10 +35,24 @@ export default async function SettingsPage() {
         <CardHeader
           title={
             <span className="inline-flex items-center gap-2">
+              <ImageIcon size={17} className="text-accent" /> Company logo and icon
+            </span>
+          }
+        />
+        <div className="space-y-5 px-5 pb-5">
+          <LogoCard kind="logo" version={logo.logo} />
+          <LogoCard kind="icon" version={logo.icon} />
+        </div>
+      </Card>
+
+      <Card strong>
+        <CardHeader
+          title={
+            <span className="inline-flex items-center gap-2">
               <CloudUpload size={17} className="text-accent" /> Google Drive (report exports)
             </span>
           }
-          subtitle="Excel exports can be saved straight into this folder. Director and call center can save; branch managers download only."
+          subtitle="Excel exports can be saved straight into this folder by roles with the &quot;Save to Google Drive&quot; permission."
         />
         <div className="px-5 pb-5">
           <DriveCard

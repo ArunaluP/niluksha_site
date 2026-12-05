@@ -9,7 +9,7 @@ import { requirePermission } from "@/lib/dal";
 import { addDays, today } from "@/lib/dates";
 import { isoDate } from "@/lib/validation";
 
-export const metadata = { title: "Call list · Care Booking" };
+export const metadata = { title: "Call list · CareLink" };
 
 const Query = z.object({
   date: isoDate.optional().catch(undefined),
@@ -20,13 +20,14 @@ const STATUS_ROWS = [
   ["pending", "To call"],
   ["confirmed", "Confirmed"],
   ["assigned", "Assigned"],
+  ["in_service", "In service"],
   ["delivered", "Delivered"],
   ["invoice_printed", "Invoiced"],
   ["ignored", "Ignored"],
 ] as const;
 
 export default async function CallListPage({ searchParams }: PageProps<"/call-list">) {
-  const user = await requirePermission("useCallList");
+  const user = await requirePermission("bookings.callList");
   const q = Query.parse(await searchParams);
   const t = today();
   const tm = addDays(t, 1);
@@ -97,7 +98,7 @@ export default async function CallListPage({ searchParams }: PageProps<"/call-li
             {(
               [
                 ["pending", `To call (${c.pending})`],
-                ["done", `Done (${doneCount})`],
+                ["done", `Confirmed (${doneCount})`],
                 ["all", "All"],
               ] as const
             ).map(([v, label]) => (

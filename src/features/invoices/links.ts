@@ -1,5 +1,6 @@
 import "server-only";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { noteActivity } from "@/lib/activity";
 import { db } from "@/db";
 import { invoiceLinks } from "@/db/schema";
 import { money, niceDate, nicePeriod, niceTime } from "@/components/ui";
@@ -47,7 +48,12 @@ export async function linkSummary(invoiceId: number) {
 
 /** "Disable links": every link of this invoice stops working now. */
 export async function disableInvoiceLinks(invoiceId: number, user: CurrentUser) {
-  await getInvoice(invoiceId, user); // branch check
+  const inv = await getInvoice(invoiceId, user, "invoices.whatsapp"); // branch check
+  noteActivity({
+    summary: `Disabled the WhatsApp links of invoice ${inv.invoiceNo}`,
+    entity: { type: "invoice", id: inv.id, ref: inv.invoiceNo },
+    branchId: inv.branchId,
+  });
   await db
     .update(invoiceLinks)
     .set({ disabledAt: new Date() })
@@ -82,7 +88,7 @@ export function invoiceMessage(inv: InvoiceDetails, link: { url: string } | null
  * address that opens WhatsApp with the customer's number and the message filled in.
  */
 export async function prepareWhatsappInvoice(invoiceId: number, user: CurrentUser) {
-  const inv = await getInvoice(invoiceId, user);
+  const inv = await getInvoice(invoiceId, user, "invoices.whatsapp");
   if (inv.status !== "printed") throw new ConflictError(`Mark ${inv.invoiceNo} as printed first, then send it on WhatsApp.`);
   const number = whatsappNumberOf({ phone: inv.customerPhone, altPhone: inv.customerAltPhone, phoneWhatsapp: inv.phoneWhatsapp, altPhoneWhatsapp: inv.altPhoneWhatsapp, whatsappPhone: inv.whatsappPhone });
   if (!number) throw new ConflictError("This customer has no WhatsApp number. Add one in the customer's profile.");
@@ -90,6 +96,11 @@ export async function prepareWhatsappInvoice(invoiceId: number, user: CurrentUse
   const base = await publicBaseUrl();
   const link = base ? await createLink(invoiceId, user, base) : null;
   const message = invoiceMessage(inv, link);
+  noteActivity({
+    summary: `Sent invoice ${inv.invoiceNo} on WhatsApp to ${number}${link ? " (with 7-day link)" : ""}`,
+    entity: { type: "invoice", id: inv.id, ref: inv.invoiceNo },
+    branchId: inv.branchId,
+  });
   return {
     number,
     message,

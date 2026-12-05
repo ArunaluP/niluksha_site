@@ -12,7 +12,7 @@ import { decrypt, SESSION_COOKIE } from "@/lib/session";
  */
 const PUBLIC_PATHS = ["/login"];
 /** Open to everyone, logged in or not: the invoice links customers get on WhatsApp (/i/<secret>). */
-const OPEN_PATHS = ["/i/", "/b/"]; // invoice and booking links sent on WhatsApp
+const OPEN_PATHS = ["/i/", "/b/", "/session-ended"]; // WhatsApp links; clearing an ended session
 
 export default async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

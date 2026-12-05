@@ -15,7 +15,10 @@ export function DaysStepper({
   price,
   error,
   className,
+  min = 1,
 }: {
+  /** Fewest days allowed (e.g. days already delivered + 1). */
+  min?: number;
   value: number;
   onChange: (days: number) => void;
   startDate?: string;
@@ -23,7 +26,7 @@ export function DaysStepper({
   error?: string | string[];
   className?: string;
 }) {
-  const clamp = (n: number) => Math.min(MAX_BOOKING_DAYS, Math.max(1, Math.round(n) || 1));
+  const clamp = (n: number) => Math.min(MAX_BOOKING_DAYS, Math.max(min, Math.round(n) || min));
   const msg = Array.isArray(error) ? error[0] : error;
   return (
     <div className={cn("space-y-1.5", className)}>
@@ -35,7 +38,7 @@ export function DaysStepper({
           type="button"
           aria-label="One day less"
           onClick={() => onChange(clamp(value - 1))}
-          disabled={value <= 1}
+          disabled={value <= min}
           className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#c7cbee] bg-white/70 text-ink transition hover:bg-white disabled:opacity-40"
         >
           <Minus size={16} />
@@ -43,7 +46,7 @@ export function DaysStepper({
         <input
           type="number"
           inputMode="numeric"
-          min={1}
+          min={min}
           max={MAX_BOOKING_DAYS}
           value={value}
           onChange={(e) => onChange(clamp(Number(e.target.value)))}

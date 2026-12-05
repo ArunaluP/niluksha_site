@@ -18,8 +18,7 @@ import {
   UserRound,
   X,
   XCircle,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, HeartHandshake } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Avatar, Card, CardHeader, cn, dayCount, money, nicePeriod, niceTime, StatusBadge } from "@/components/ui";
@@ -89,6 +88,7 @@ const EVENT_STYLE: Record<EventKey, { icon: LucideIcon; cls: string }> = {
   assigned: { icon: UserCheck, cls: "bg-violet-100 text-violet-600" },
   reassigned: { icon: Repeat, cls: "bg-violet-100 text-violet-600" },
   unassigned: { icon: UserMinus, cls: "bg-amber-100 text-amber-700" },
+  started: { icon: HeartHandshake, cls: "bg-teal-100 text-teal-600" },
   delivered: { icon: PackageCheck, cls: "bg-teal-100 text-teal-600" },
   invoice_printed: { icon: Printer, cls: "bg-slate-200/80 text-slate-600" },
 };
@@ -231,6 +231,18 @@ function Header({ j, variant, actions }: { j: BookingJourney; variant: Variant; 
           {b.days > 1 && <span className="font-medium text-ink/90">({dayCount(b.days)})</span>} · {niceTime(b.startTime)} – {endTime(b.startTime, b.durationHours)} · {b.durationHours} h
           {b.days > 1 ? " each day" : ""}
         </p>
+        {(b.startedAt || b.deliveredDays > 0) && (
+          <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-teal-700">
+            <HeartHandshake size={14} />
+            {b.startedAt && <>Care started {fullStamp(b.startedAt)}</>}
+            {b.days > 1 && (
+              <span className="font-medium">
+                {b.startedAt ? " · " : ""}
+                {b.deliveredDays} of {b.days} days delivered
+              </span>
+            )}
+          </p>
+        )}
         <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
           <FileText size={14} className="text-accent" />
           {b.packageName ?? "Package"} ·{" "}

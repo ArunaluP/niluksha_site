@@ -1,0 +1,25 @@
+{
+  "node": {
+    "0043810288793f985572a4fb985644be0d81870734": {
+      "workers": {
+        "app/(app)/dashboard/page": {
+          "moduleId": 55481,
+          "async": false
+        }
+      },
+      "exportedName": "logout",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "6029413de5c97de682d247a2137cb46e023a72df77": {
+      "workers": {
+        "app/(app)/dashboard/page": {
+          "moduleId": 55481,
+          "async": false
+        }
+      },
+      "exportedName": "login",
+      "filename": "src/app/(auth)/login/actions.ts"
+    }
+  },
+  "edge": {}
+}

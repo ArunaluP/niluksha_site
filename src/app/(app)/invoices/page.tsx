@@ -5,7 +5,7 @@ import { Avatar, Button, Card, DaysTag, EmptyState, LinkButton, money, niceDate,
 import { InvoiceListQuery, listInvoices } from "@/features/invoices/service";
 import { requirePermission } from "@/lib/dal";
 
-export const metadata = { title: "Invoices · Care Booking" };
+export const metadata = { title: "Invoices · CareLink" };
 
 type Row = {
   id: number;
@@ -24,7 +24,7 @@ type Row = {
 };
 
 export default async function InvoicesPage({ searchParams }: PageProps<"/invoices">) {
-  const user = await requirePermission("viewInvoices");
+  const user = await requirePermission("invoices.view", "invoices.print");
   const raw = Object.fromEntries(Object.entries(await searchParams).filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const parsed = InvoiceListQuery.safeParse(raw);
   const q = parsed.success ? parsed.data : InvoiceListQuery.parse({});

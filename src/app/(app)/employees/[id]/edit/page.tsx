@@ -3,34 +3,37 @@ import { notFound } from "next/navigation";
 import { employeePhotoUrl, niceDateTime } from "@/components/ui";
 import { db } from "@/db";
 import { branches, DESIGNATIONS } from "@/db/schema";
+import { listDocuments } from "@/features/employees/documents";
 import { getEmployee, listReferrers } from "@/features/employees/service";
 import { requirePermission } from "@/lib/dal";
-import { branchScope } from "@/lib/permissions";
+import { branchScope, canAccessBranch } from "@/lib/permissions";
 import { NotFoundError } from "@/lib/errors";
 import { getSettings } from "@/lib/settings";
 import { RegistrationForm } from "../../registration-form";
 
-export const metadata = { title: "Edit employee · Care Booking" };
+export const metadata = { title: "Edit employee · CareLink" };
 
 export default async function EditEmployeePage({ params }: PageProps<"/employees/[id]/edit">) {
-  const user = await requirePermission("manageEmployees");
+  const user = await requirePermission("employees.edit");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const e = await getEmployee(id, user).catch((err) => {
+  const e = await getEmployee(id, user, "employees.edit").catch((err) => {
     if (err instanceof NotFoundError) notFound();
     throw err;
   });
-  const [branchList, referrers, settings] = await Promise.all([
+  const [branchList, referrers, settings, documents] = await Promise.all([
     // Branch managers register staff for their own branch only (the Branch field has just that one).
-    db.select({ id: branches.id, name: branches.name }).from(branches).where(branchScope(user, branches.id)).orderBy(asc(branches.name)),
+    db.select({ id: branches.id, name: branches.name }).from(branches).where(branchScope(user, "employees.edit", branches.id)).orderBy(asc(branches.name)),
     listReferrers(user),
     getSettings(),
+    listDocuments(id, user),
   ]);
   const s = (x: string | number | null) => (x == null ? "" : String(x));
 
   return (
     <RegistrationForm
       mode="edit"
+      canPrint={canAccessBranch(user, "employees.print", e.branchId)}
       employeeId={e.id}
       empNo={e.empNo}
       initial={{
@@ -74,6 +77,7 @@ export default async function EditEmployeePage({ params }: PageProps<"/employees
       designations={DESIGNATIONS}
       company={settings.company_name ?? ""}
       photoUrl={employeePhotoUrl(e)}
+      documents={documents.map((d) => ({ id: d.id, docKey: d.docKey }))}
       agreedNote={e.rulesAgreedAt ? `Agreed ${niceDateTime(e.rulesAgreedAt)}${e.rulesAgreedByName ? ` · recorded by ${e.rulesAgreedByName}` : ""}` : null}
     />
   );

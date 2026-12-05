@@ -4,39 +4,38 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { withParams } from "@/components/app/list-tools";
 import { Card, CardHeader, cn, EmptyState, money, niceDateTime, nicePeriod, niceTime, PageHeader, Table, Td, Th } from "@/components/ui";
-import { listBranches } from "@/features/branches/service";
 import { EmployeeReportQuery, getEmployeeSessions } from "@/features/reports/employees";
 import { BarChart } from "../../bar-chart";
 import { requirePermission } from "@/lib/dal";
 import { NotFoundError } from "@/lib/errors";
 import { hospitalPlace } from "@/lib/lk-rules";
-import { PeriodFilter } from "../../period-filter";
+import { PeriodFilter, periodParam } from "../../period-filter";
 import { AutoPrint, PrintButton } from "../../activity/print-tools";
 import { ExportButton } from "../../export-button";
 import { PrintHeader } from "../../print-header";
 import { driveInfoFor } from "@/features/drive/service";
+import { reportBranchOptions } from "@/features/reports/branch-choice";
 import { getSettings } from "@/lib/settings";
 
-export const metadata = { title: "Employee sessions · Care Booking" };
+export const metadata = { title: "Employee sessions · CareLink" };
 
 /** /reports/employees/EMP-0007 — one employee's finished sessions in the period, with a daily chart. */
 export default async function EmployeeSessionsPage({ params, searchParams }: PageProps<"/reports/employees/[empNo]">) {
-  const user = await requirePermission("viewReports");
+  const user = await requirePermission("reports.view");
   const { empNo } = await params;
   const raw = Object.fromEntries(Object.entries(await searchParams).filter(([, v]) => typeof v === "string" && v !== "")) as Record<string, string>;
-  const isDirector = user.role === "admin";
   const printMode = raw.print === "1";
 
   const parsed = EmployeeReportQuery.safeParse(raw);
   const error = parsed.success ? null : (parsed.error.issues[0]?.message ?? "Invalid filters.");
   const q = parsed.success ? parsed.data : EmployeeReportQuery.parse({});
 
-  const [r, branchList, drive, settings] = await Promise.all([
+  const [r, pick, drive, settings] = await Promise.all([
     getEmployeeSessions(user, decodeURIComponent(empNo), q).catch((e) => {
       if (e instanceof NotFoundError) notFound();
       throw e;
     }),
-    isDirector ? listBranches({}) : Promise.resolve([]),
+    reportBranchOptions(user),
     driveInfoFor(user),
     getSettings(),
   ]);
@@ -44,8 +43,9 @@ export default async function EmployeeSessionsPage({ params, searchParams }: Pag
   const base = {
     from: q.from,
     to: q.to,
-    branchId: isDirector && q.branchId ? String(q.branchId) : undefined,
+    branchId: pick.canPick && q.branchId ? String(q.branchId) : undefined,
     custom: raw.custom === "1" ? "1" : undefined,
+    period: periodParam(raw.period),
   };
   const path = `/reports/employees/${r.employee.empNo}`;
   const backHref = withParams("/reports/employees", base, { page: raw.page });
@@ -84,7 +84,7 @@ export default async function EmployeeSessionsPage({ params, searchParams }: Pag
                 Employee profile →
               </Link>
               <PrintButton href={printMode ? undefined : withParams(path, base, { print: "1" })} />
-              <ExportButton report="employee" empNo={r.employee.empNo} filters={base} drive={drive} />
+              {(drive.canDownload || drive.canSave) && <ExportButton report="employee" empNo={r.employee.empNo} filters={base} drive={drive} />}
             </>
           }
         />
@@ -92,7 +92,7 @@ export default async function EmployeeSessionsPage({ params, searchParams }: Pag
 
       {error && <div className="no-print rounded-xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-sm text-rose-700">{error} Showing this month instead.</div>}
 
-      {!printMode && <PeriodFilter path={path} base={base} custom={raw.custom === "1"} branches={isDirector ? branchList : undefined} />}
+      {!printMode && <PeriodFilter path={path} base={base} custom={raw.custom === "1"} branches={pick.canPick ? pick.branches : undefined} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 print:grid-cols-4">
         <Stat icon={<ClipboardList size={16} />} label="Finished sessions" value={String(r.totals.sessions)} cls="text-emerald-700" />

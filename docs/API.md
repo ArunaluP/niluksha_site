@@ -30,34 +30,42 @@ All requests and responses are JSON. Import `docs/care-booking.postman_collectio
 ## Booking life cycle
 
 ```
-pending ──confirm──▶ confirmed ──assign──▶ assigned ──deliver──▶ delivered ──mark-printed──▶ invoice_printed
-   │                    │  ▲                 │  │                  (invoice created here)
-   │                    │  └───unassign──────┘  └── assign again = reassign
-   └──────ignore────────┴───────ignore───────┘──▶ ignored  (frees the employee)
+pending ──confirm──▶ confirmed ──assign──▶ assigned ──deliver (some days)──▶ in_service ──deliver (rest) / end-early──▶ delivered ──mark-printed──▶ invoice_printed
+   │                    │  ▲                 │  │   └────────deliver (all days)───────────────────────────────▶ (invoice created here)
+   │                    │  └───unassign──────┘  └── assign again = reassign      (in_service: assign = change caregiver for the remaining days)
+   └──────ignore────────┴───────ignore───────┘──▶ ignored  (frees the employee; not possible once care started)
 ```
 
 - Bookings can only be created for **today or later**.
 - Details can be edited only while **pending** or **confirmed**.
 - **Free employee** on a date = active, not on leave, not already assigned/delivered that day (any branch).
-- **Deliver** is allowed on or after the service date. It creates the invoice: `amount = booking rate × 1`.
+- **Deliver** = the caregiver arrived and care started. Days are delivered in order (`days: n` or `"all"`), from the booked
+  start date. The first delivery sets the real start time; if it is later than the booked date the session moves to start
+  today (same number of days; the caregiver must be free). Each delivered day is a `booking_days` row (date, caregiver, time, user).
+  All days delivered → `delivered` + invoice (`qty = days`). **End early** (in service) → ends after the delivered days, invoice for those days.
 - The booking's **branch** = the assigned employee's branch. A new booking has **no branch** until it is assigned: every branch manager sees those (to call, confirm, edit or cancel), plus the bookings of their own branch. Bookings and invoices of another branch → 404 / 403.
 
-## Roles
+## Roles and permissions
 
-"admin" in the database is shown as **Director** in the app.
+A role is a set of permissions (`src/lib/permission-catalog.ts`); each user has one role. **Super Admin** has every
+permission on every branch. A route needs the permission shown in its code (`api({ permission })`), otherwise **403**.
 
-| Permission | Director | Call center | Branch manager |
-|---|:-:|:-:|:-:|
-| Users, branches, hospitals, packages, settings (write) | ✔ | | |
-| Employees + leave (register / edit / active-inactive) | ✔ | | ✔ own branch (branch fixed) |
-| View branches / hospitals / employees / settings | ✔ | ✔ | ✔ own branch |
-| Customers + patients (company-wide) | ✔ | ✔ | ✔ |
-| Create / edit bookings, call list, confirm, ignore | ✔ | ✔ | ✔ new bookings (no branch) + own branch |
-| Assign / reassign / unassign, available employees | ✔ any branch | ✔ any branch | ✔ **own branch's employees only** (403 otherwise) |
-| Deliver, print invoices, mark printed | ✔ | ✔ | ✔ own branch |
-| WhatsApp invoice / booking | ✔ | ✔ | ✔ own branch + new bookings |
-| Excel export to Google Drive | ✔ | ✔ | ✔ (own-branch data) |
-| View bookings, invoices, dashboard | ✔ all | ✔ all | ✔ own branch + new bookings (invoices: own branch) |
+| Group | Permissions (🔹 = branch-aware) |
+|---|---|
+| Bookings | `bookings.create`, `bookings.callList`, 🔹`bookings.view`, 🔹`bookings.assign`, 🔹`bookings.deliver`, 🔹`bookings.share` (booking WhatsApp + print) |
+| Invoices | 🔹`invoices.view`, 🔹`invoices.print` (print, mark printed), 🔹`invoices.whatsapp` |
+| Customers | `customers.view`, `customers.manage` |
+| Employees | 🔹`employees.view`, 🔹`employees.register`, 🔹`employees.edit`, 🔹`employees.print`, 🔹`employees.leave` |
+| Reports | 🔹`reports.view` (dashboard + reports), 🔹`reports.export` (Excel download), 🔹`reports.drive` |
+| Hospitals / Branches | `hospitals.view` / `.create` / `.edit`, `branches.view` / `.create` / `.edit` |
+| Packages | `packages.view`, `packages.manage` |
+| Administration | `users.manage`, `roles.manage`, `settings.manage` |
+
+Branch-aware permissions have a scope in the role: `own` (the user's branches), `all`, or `selected` (`branchIds`
+in the role). Records of other branches → **404** (lists leave them out). Bookings with no branch yet (pending /
+confirmed) are visible to anyone with the booking permission; once assigned they belong to the caregiver's branch.
+`bookings.assign` also limits which employees can be assigned (**403** for another branch's employee).
+`GET /api/auth/me` returns `permissions` and, per branch-aware permission, `branches` ("all" or ids).
 
 **Employee types:** Caregiver, Nurse, Branch Manager, Call Center, Manager.
 Only **Caregivers and Nurses** appear as free employees and can be assigned to patients.
@@ -69,7 +77,9 @@ Only **Caregivers and Nurses** appear as free employees and can be assigned to p
 |---|---|---|
 | POST | `/api/auth/login` | `{ email, password }` |
 | POST | `/api/auth/logout` | – |
-| GET | `/api/auth/me` | – returns user + permission list |
+| GET | `/api/auth/me` | – returns user, role, permissions and their branches |
+
+Login: 5 wrong passwords in a row lock the account for 15 minutes (429).
 
 ### Main workflow
 | Method | URL | Body / query | Step |
@@ -84,13 +94,14 @@ Only **Caregivers and Nurses** appear as free employees and can be assigned to p
 | POST | `/api/bookings/:id/confirm` | `{ note? }` | Customer confirmed |
 | POST | `/api/bookings/:id/ignore` | `{ note? }` | Customer declined / cancelled |
 | GET | `/api/bookings/:id/pdf` | – | Booking confirmation PDF (`?inline=1` to open). Everyone who can view the booking |
-| POST | `/api/bookings/:id/whatsapp` | – | Director + call center. New 7-day booking link + `{ number, message, waUrl, link, summary }`. 409 for a cancelled booking or a customer with no WhatsApp number |
+| POST | `/api/bookings/:id/whatsapp` | – | `bookings.share`. New 7-day booking link + `{ number, message, waUrl, link, summary }`. 409 for a cancelled booking or a customer with no WhatsApp number |
 | GET / DELETE | `/api/bookings/:id/links` | – | Link summary / disable every booking link |
 | GET | `/api/bookings/:id/available-employees` | – | Employees free on **every day** of the booking (`{ date, days, endDate, employees }`) |
 | GET | `/api/employees/available?date=&branchId=` | – | Same, for any date |
 | POST | `/api/bookings/:id/assign` | `{ employeeId, note? }` | Assign or reassign |
 | POST | `/api/bookings/:id/unassign` | `{ note? }` | Back to confirmed |
-| POST | `/api/bookings/:id/deliver` | `{ note? }` | Done + invoice created (on or after the **last** day). Invoice: qty = days, amount = price × days |
+| POST | `/api/bookings/:id/deliver` | `{ days?: n \| "all", note? }` | Deliver the next `days` days (default all). Some → `in_service`; all → `delivered` + invoice (qty = days) |
+| POST | `/api/bookings/:id/end-early` | `{ note? }` | In service → delivered after the delivered days; invoice for those days only |
 | GET | `/api/invoices?status=generated\|printed&from=&to=&branchId=&customerId=&q=` | – | Invoice list |
 | GET | `/api/invoices/:id` | – | Everything to print |
 | POST | `/api/invoices/:id/print` | – | Count a print |
@@ -111,18 +122,28 @@ Only **Caregivers and Nurses** appear as free employees and can be assigned to p
 |---|---|---|
 | GET / POST | `/api/branches` | `{ code, name, address?, phone?, managerUserId? }` |
 | GET / PATCH | `/api/branches/:id` | same fields + `isActive` |
-| GET / POST | `/api/users` | `{ name, email, password, role, branchId? }` |
-| GET / PATCH | `/api/users/:id` | `{ name?, email?, password?, role?, branchId?, isActive? }` |
+| GET / POST | `/api/users` | `{ name, email, password, roleId, branchIds? }` (branchIds required when the role has a Branch-wise permission) |
+| GET / PATCH | `/api/users/:id` | `{ name?, email?, roleId?, branchIds?, isActive? }` — rows include `roleName`, `branches`, `lastLoginAt`, `locked`, `lockedUntil` |
+| POST | `/api/users/:id/password` | `{ password }` — new password (also unlocks) |
+| POST | `/api/users/:id/unlock` | – clears the lock after 5 wrong passwords |
+| GET / POST | `/api/roles` | `{ name, grants: [{ permission, scope?: "own"\|"all"\|"selected", branchIds? }] }` |
+| GET / PATCH / DELETE | `/api/roles/:id` | GET includes `users` (users in this role); PATCH `{ name?, grants? }` replaces the grants; DELETE only without users (409). Super Admin: 400 |
+| POST | `/api/roles/:id/duplicate` | – copy as "<name> (copy)" |
+| POST | `/api/roles/:id/active` | `{ isActive }` — a disabled role's users get 401 at once and 403 at login |
 | GET / POST | `/api/hospitals?type=&search=&active=` | `{ name, type: "private"\|"government", address?, city?, phone? }` |
 | GET / PATCH | `/api/hospitals/:id` | same fields + `isActive` |
 | GET / POST | `/api/employees?branchId=&status=&designation=&search=` | `{ branchId, firstName, middleName?, lastName, gender, phone, designation?: "Caregiver"\|"Nurse"\|"Branch Manager"\|"Call Center"\|"Manager", nic?, dob?, altPhone?, email?, address?, qualifications?, joinDate?, fileNo?, gnDivision?, district?, nearestPolice?, nearestPostOffice?, guardianName?, guardianRelationship?, guardianAddress?, guardianPhone?, docGnCertificate?, docNicCopy?, docPoliceCertificate?, docCharacterCertificate?, docBirthCertificate?, heardFrom?: "poster"\|"leaflet"\|"newspaper"\|"facebook"\|"messenger"\|"office"\|"employee", referredBy? (only kept when heardFrom = employee), rulesAgreed?: boolean, photo?: "data:image/jpeg;base64,…" (≤ 600 KB) }`. `fileNo` = employee number on the paper form (unique, 409 if used); `empNo` (EMP-0001) is still made by the system. Search also matches `fileNo` |
 | GET / PATCH | `/api/employees/:id` | same fields + `status: "active"\|"inactive"`. PATCH: `photo: null` removes the photo, `rulesAgreed: false` clears the agreement, `""`/`null` clears a text field. GET also returns `referrerName`, `rulesAgreedAt`, `rulesAgreedByName`, `photoAt` |
 | GET | `/api/employees/:id/photo` | The employee's photo (image/jpeg or image/png); 404 if none |
+| GET | `/api/employees/:id/documents` | Document images (no bytes): `[{ id, docKey, createdAt, uploadedByName }]` |
+| POST | `/api/employees/:id/documents` | `{ docKey, image: "data:image/jpeg;base64,…" }` — up to 5 per document, max 700 KB; the document becomes ticked (register / edit permission). The `doc…` ticks can't be set directly any more |
+| GET / DELETE | `/api/employee-documents/:docId` | The image (`?download=1` = as a file) / remove it (unticked when none are left) |
 | GET / POST | `/api/employees/:id/leaves` | `{ fromDate, toDate, reason? }` |
 | DELETE | `/api/leaves/:id` | – |
 | GET / PATCH | `/api/patients/:id` | patient fields |
 | PATCH | `/api/customers/:id` | customer fields |
 | GET / PATCH | `/api/settings` | `{ company_name?, company_address?, company_phone? }` |
+| GET / PUT / DELETE | `/api/settings/logo?kind=logo\|icon` | PUT `{ logo: "data:image/png;base64,…", kind?: "logo" \| "icon" }` (PNG / JPG / WebP, max 600 KB); DELETE `{ kind? }` | `logo` = full logo (login page, customer links, ID card); `icon` = small square symbol (sidebar, browser tab; built-in heart SVG when none). GET: **public** (shown before sign-in); PUT / DELETE: `settings.manage` |
 
 ## Example: one booking end to end
 
@@ -142,7 +163,7 @@ POST /api/invoices/1/mark-printed {}
 
 ## Automated test
 
-`scripts/test-api.mjs` runs 150+ checks over the whole flow (roles, conflicts, double booking).
+`scripts/test-api.mjs` runs 500+ checks over the whole flow (roles, conflicts, double booking).
 Run it only against an **empty test database** with one admin (`admin@test.lk` / `Admin@1234`):
 
 ```bash
@@ -158,19 +179,19 @@ With `other`, `relationshipOther` (the real relationship, e.g. `"Grandmother"`) 
 With `locationType: "hospital"`: `hospitalId` and `wardNo` are required, `bedNo` is optional
 (letters, numbers, spaces and `. / # -`, e.g. `"12A"`, `"ICU"`). Home bookings clear both.
 
-### Packages (Director)
+### Packages
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | GET | `/api/packages?active=true` | | Everyone who can book |
-| POST | `/api/packages` | `{ name, durationHours (1–24), price, description?, isDefault? }` | Director |
-| GET / PATCH | `/api/packages/:id` | any of `name, durationHours, price, description, isDefault, isActive` | Director |
+| POST | `/api/packages` | `{ name, durationHours (1–24), price, description?, isDefault? }` | `packages.manage` |
+| GET / PATCH | `/api/packages/:id` | any of `name, durationHours, price, description, isDefault, isActive` | `packages.manage` |
 
 A booking copies the package's name, hours and price (`packageName`, `durationHours`, `rate`), so editing a
 package never changes existing bookings or invoices. Leave `packageId` out to use the default package.
 Exactly one package is the default; it can't be made inactive.
 
 ### Reports (activity)
-Permission `viewReports`: Director and call center see everything; **branch managers see only bookings assigned
+Permission `reports.view`, limited to its branches (all branches: everything; otherwise **only bookings assigned
 to their branch** (same rule as `/api/bookings`, so not-yet-assigned and released bookings are hidden from them).
 
 Every row of `booking_status_logs` is one **event**, classified by `from_status → to_status`
@@ -184,7 +205,9 @@ Every row of `booking_status_logs` is one **event**, classified by `from_status 
 | `confirmed → assigned` | `assigned` | Assigned |
 | `assigned → assigned` | `reassigned` | Reassigned |
 | `assigned → confirmed` | `unassigned` | Unassigned |
-| `assigned → delivered` | `delivered` | Delivered (invoice created) |
+| `assigned → in_service` | `started` | Care started (first days delivered) |
+| `in_service → in_service` | `reassigned` | Caregiver changed for the remaining days |
+| `assigned / in_service → delivered` | `delivered` | Delivered (invoice created) |
 | `delivered → invoice_printed` | `invoice_printed` | Invoice printed |
 
 **Query** (all optional)
@@ -193,7 +216,7 @@ Every row of `booking_status_logs` is one **event**, classified by `from_status 
 |---|---|
 | `from`, `to` | `YYYY-MM-DD`, default today. `from` ≤ `to`, at most 366 days, not in the future (→ 400). Only `from` → up to today; only `to` → that one day. |
 | `event` | one of the keys above: bookings whose **last step** in the period is that event. `assigned` also matches `reassigned` (like the Assigned card). |
-| `branchId` | Director only; ignored for other roles. |
+| `branchId` | Kept only when the user's report branches include it. |
 | `page`, `pageSize` | default 1 / 50, max 100 (JSON only; the CSV has every event). |
 
 **GET `/api/reports/activity`** returns
@@ -278,13 +301,13 @@ The REST API keeps numeric ids: `/api/bookings/:id`.
 | GET | `/api/reports/employees?from=&to=&branchId=&page=&pageSize=` | Employees ranked by finished sessions (status `invoice_printed`) whose **service date** is in the period. Tie → latest `lastWorked`. Defaults to this month. Returns `items[{rank, empNo, fullName, sessions, daysWorked, hours, value, lastWorked}]`, `totals`, `chart{unit: day|week, bars[{from,to,count}]}` |
 | GET | `/api/reports/employees/:empNo?from=&to=&branchId=` | One employee: `employee`, `totals`, `chart`, `sessions[]` (booking, customer, patient, package, location, rate, invoice). 404 for unknown employee |
 
-Same access rules as the activity report: Director / call center see all branches (Director may pass `branchId`), branch managers only their own branch.
+Same access rules as the activity report: the branches of `reports.view` (`branchId` kept only if allowed).
 
 ### Excel export (+ Google Drive)
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| POST | `/api/exports` | `{ report: "activity"\|"employees"\|"employee", destination: "download"\|"drive"\|"both", filters: { from, to, branchId?, event? }, empNo? }` | Returns `{ fileName, rows, file (base64 .xlsx, unless drive only), drive: { link } \| null, driveError }`. Drive: every role (branch managers export their own branch), 400 when Drive isn't connected. Every export is logged in `export_logs`. |
-| GET | `/api/google/connect` | | Director, browser only: starts the Google sign-in ("Connect Google Drive"). |
+| POST | `/api/exports` | `{ report: "activity"\|"employees"\|"employee", destination: "download"\|"drive"\|"both", filters: { from, to, branchId?, event? }, empNo? }` | Returns `{ fileName, rows, file (base64 .xlsx, unless drive only), drive: { link } \| null, driveError }`. Download needs `reports.export`, Drive needs `reports.drive`; the file holds only the branches those permissions cover. 400 when Drive isn't connected. Every export is logged in `export_logs`. |
+| GET | `/api/google/connect` | | `settings.manage`, browser only: starts the Google sign-in ("Connect Google Drive"). |
 | GET | `/api/google/callback` | | Google returns here; saves the encrypted key and goes back to Settings. |
 
 Set-up: `docs/GOOGLE_DRIVE_SETUP.md`.
@@ -293,7 +316,7 @@ Set-up: `docs/GOOGLE_DRIVE_SETUP.md`.
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | GET | `/api/invoices/:id/pdf` | | The invoice as a PDF (`?inline=1` opens it). |
-| POST | `/api/invoices/:id/whatsapp` | | Invoice must be marked printed (409 otherwise, or when the customer has no WhatsApp number). Makes a new 7-day link; returns `{ number, message, waUrl, link: { url, expiresAt } \| null, summary }`. `link` is null until Settings → `public_base_url` is set. Director + call center. |
+| POST | `/api/invoices/:id/whatsapp` | | Invoice must be marked printed (409 otherwise, or when the customer has no WhatsApp number). Makes a new 7-day link; returns `{ number, message, waUrl, link: { url, expiresAt } \| null, summary }`. `link` is null until Settings → `public_base_url` is set. `invoices.whatsapp`. |
 | GET | `/api/invoices/:id/links` | | `{ sent, active, activeUntil, views, lastViewed }` |
 | DELETE | `/api/invoices/:id/links` | | Disable every link of this invoice. |
 | GET | `/i/:secret` | | **No login.** The customer's page: invoice summary + Download / View PDF. Expired or disabled → "no longer valid" page. Not indexed, not cached. |

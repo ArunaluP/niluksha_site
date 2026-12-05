@@ -138,6 +138,7 @@ async function main() {
     const newPackages = await list("packages", "name", "AND is_default = 0");
     const newUsers = await list("users", "CONCAT(name, ' <', email, '>')");
     const newBranches = await list("branches", "name");
+    const newRoles = await list("roles", "name");
     const newExports = await list("export_logs", "file_name");
     const newLinks = await q<{ n: number }>(
       "SELECT (SELECT COUNT(*) FROM invoice_links WHERE created_at >= ?) + (SELECT COUNT(*) FROM booking_links WHERE created_at >= ?) AS n",
@@ -238,6 +239,7 @@ async function main() {
       newPackages.length +
       newUsers.length +
       newBranches.length +
+      newRoles.length +
       newExports.length +
       Number(newLinks[0].n) +
       Number(newDrive[0].n) +
@@ -288,6 +290,7 @@ async function main() {
     show("Packages", newPackages);
     show("Logins", newUsers);
     show("Branches", newBranches);
+    show("Roles (only those no older login still uses)", newRoles);
     show("Excel export log", newExports);
     if (Number(newLinks[0].n))
       console.log(`WhatsApp invoice / booking links: ${newLinks[0].n}`);
@@ -331,13 +334,17 @@ async function main() {
       await c.query("DELETE FROM booking_status_logs WHERE created_at >= ?", [
         since,
       ]);
+      // care days delivered after the time
+      await c.query("DELETE FROM booking_days WHERE delivered_at >= ?", [since]);
       for (const r of reverts) {
         const clear = (col: string, byCol: string) =>
           `${byCol} = IF(${col} >= ?, NULL, ${byCol}), ${col} = IF(${col} >= ?, NULL, ${col})`; // MySQL sets columns left to right: "by" first;
         await c.query(
           `UPDATE bookings SET ${clear("confirmed_at", "confirmed_by")}, ${clear("ignored_at", "ignored_by")},
-             ${clear("assigned_at", "assigned_by")}, ${clear("delivered_at", "delivered_by")} WHERE id = ?`,
-          [since, since, since, since, since, since, since, since, r.id],
+             ${clear("assigned_at", "assigned_by")}, ${clear("delivered_at", "delivered_by")},
+             started_at = IF(started_at >= ?, NULL, started_at),
+             delivered_days = (SELECT COUNT(*) FROM booking_days d WHERE d.booking_id = bookings.id) WHERE id = ?`,
+          [since, since, since, since, since, since, since, since, since, r.id],
         );
         // employee/branch are set together; status last so the double-booking guard sees the final values
         await c.query(
@@ -356,6 +363,20 @@ async function main() {
       await c.query("DELETE FROM employees WHERE id IN (?)", [
         ids(newEmployees),
       ]);
+      // document images added after the time (older employees): remove, then re-tick from what is left
+      const docEmps = await q<{ employee_id: number }>(
+        "SELECT DISTINCT employee_id FROM employee_documents WHERE created_at >= ?",
+        [since],
+      ).catch(() => []);
+      if (docEmps.length) {
+        await c.query("DELETE FROM employee_documents WHERE created_at >= ?", [since]);
+        const cols = { docGnCertificate: "doc_gn_certificate", docNicCopy: "doc_nic_copy", docPoliceCertificate: "doc_police_certificate", docCharacterCertificate: "doc_character_certificate", docBirthCertificate: "doc_birth_certificate" };
+        for (const [key, col] of Object.entries(cols))
+          await c.query(
+            `UPDATE employees e SET ${col} = EXISTS (SELECT 1 FROM employee_documents d WHERE d.employee_id = e.id AND d.doc_key = ?) WHERE e.id IN (?)`,
+            [key, docEmps.map((r) => r.employee_id)],
+          );
+      }
       await c.query("DELETE FROM hospitals WHERE id IN (?)", [
         ids(newHospitals),
       ]);
@@ -377,6 +398,11 @@ async function main() {
       );
       await c.query("DELETE FROM users WHERE id IN (?)", [userIds]);
       await c.query("DELETE FROM branches WHERE id IN (?)", [ids(newBranches)]);
+      // new roles go too, unless a login that stays still has one
+      await c.query(
+        "DELETE FROM roles WHERE id IN (?) AND is_super_admin = 0 AND id NOT IN (SELECT role_id FROM users)",
+        [ids(newRoles)],
+      );
 
       // numbering continues from what is left (no gaps): CUS, PAT, EMP, BK-year, INV-year
       const num = (col: string) =>

@@ -3,6 +3,7 @@
 import { Lock, Mail } from "lucide-react";
 import { useActionState } from "react";
 import { login, type LoginState } from "./actions";
+import { PoweredBy } from "@/components/app/powered-by";
 
 const inputCls =
   "h-12 w-full rounded-full border border-white/90 bg-white/65 pl-11 pr-5 text-sm text-ink outline-none transition placeholder:text-[#9a9ab8] focus:border-accent focus:bg-white focus:shadow-[0_0_0_4px_rgba(102,88,245,0.12)]";
@@ -40,15 +41,7 @@ export function LoginForm({ next }: { next?: string }) {
       <div>
         <div className="relative">
           <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            name="password"
-            type="password"
-            placeholder="Password"
-            aria-label="Password"
-            autoComplete="current-password"
-            required
-            className={inputCls}
-          />
+          <input name="password" type="password" placeholder="Password" aria-label="Password" autoComplete="current-password" required className={inputCls} />
         </div>
         {state?.fieldErrors?.password && <p className="mt-1 pl-5 text-xs text-rose-600">{state.fieldErrors.password[0]}</p>}
       </div>
@@ -64,7 +57,7 @@ export function LoginForm({ next }: { next?: string }) {
       </div>
 
       <div className="mx-auto mt-2 h-1 w-8 rounded-full bg-accent/30" />
-      <p className="text-center text-xs text-muted">Staff accounts are created by the Director.</p>
+      <PoweredBy className="text-xs" />
     </form>
   );
 }

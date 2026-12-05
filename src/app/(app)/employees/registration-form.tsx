@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
+import { DocumentImagesField, initialDocImages, saveDocumentChanges, type DocImages } from "@/components/app/document-images";
 import { WebcamPhoto } from "@/components/app/webcam-photo";
 import { Button, Card, cn, Field, Input, Select, Textarea } from "@/components/ui";
-import { DISTRICTS, DOCUMENTS, HEARD_FROM, HEARD_FROM_LABELS, RULES, declarationText, type DocumentKey } from "@/features/employees/registration";
+import { DISTRICTS, HEARD_FROM, HEARD_FROM_LABELS, declarationText, hasFullRules, rulesFor, type DocumentKey } from "@/features/employees/registration";
 import { parseNic } from "@/lib/lk-rules";
 import { createEmployeeAction, updateEmployeeAction } from "../_actions/records";
 
@@ -39,7 +40,9 @@ export function RegistrationForm({
   designations,
   company,
   photoUrl,
+  documents = [],
   agreedNote,
+  canPrint = false,
 }: {
   mode: "create" | "edit";
   employeeId?: number;
@@ -50,18 +53,26 @@ export function RegistrationForm({
   designations: readonly string[];
   company: string;
   photoUrl?: string | null;
+  /** Saved document images (edit mode). */
+  documents?: { id: number; docKey: string }[];
   /** "Agreed on 26 Nov 2026 · recorded by Kamal" (edit mode) */
   agreedNote?: string | null;
+  /** Show the print links (edit mode, "Print registration form" permission). */
+  canPrint?: boolean;
 }) {
   const router = useRouter();
   const [pending, startT] = useTransition();
   const [v, setV] = useState<Text>(() => Object.fromEntries(TEXT_FIELDS.map((k) => [k, initial[k] ?? ""])));
-  const [docs, setDocs] = useState<Record<DocumentKey, boolean>>(() => Object.fromEntries(DOCUMENTS.map((d) => [d.key, Boolean(initial.docs?.[d.key])])) as Record<DocumentKey, boolean>);
+  const [docImgs, setDocImgs] = useState<DocImages>(() => initialDocImages(documents));
+  const [removedDocs, setRemovedDocs] = useState<number[]>([]);
+  const [progress, setProgress] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(Boolean(initial.rulesAgreed));
   const [photo, setPhoto] = useState<string | null>(null); // null = unchanged
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
 
   const set = (k: string, val: string) => {
+    // A type with a different set of rules needs the employee to agree again.
+    if (k === "designation" && hasFullRules(val) !== hasFullRules(v.designation)) setAgreed(false);
     setV((s) => ({ ...s, [k]: val }));
     if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
   };
@@ -90,7 +101,7 @@ export function RegistrationForm({
     }
     // The middle name is no longer on the form: on edit it was merged into the first name box.
     if (mode === "edit") payload.middleName = null;
-    Object.assign(payload, docs, { rulesAgreed: agreed });
+    payload.rulesAgreed = agreed;
     if (photo !== null) payload.photo = photo === "" ? null : photo;
     if (mode === "create" && !payload.photo) delete payload.photo;
 
@@ -101,8 +112,17 @@ export function RegistrationForm({
         toast.error(r.error);
         return;
       }
+      const id = mode === "create" ? (r.data as { id: number }).id : employeeId!;
+      // then the document images, one at a time
+      const problems = await saveDocumentChanges(id, docImgs, removedDocs, (done, total) => setProgress(`Saving documents ${done}/${total}…`));
+      setProgress(null);
+      if (problems.length) {
+        toast.error(`${mode === "create" ? "Employee registered" : "Employee updated"}, but some document images were not saved: ${problems.join(" · ")}`, { duration: 10000 });
+        router.push(`/employees/${id}/edit`);
+        router.refresh();
+        return;
+      }
       toast.success(mode === "create" ? "Employee registered" : "Employee updated");
-      const id = mode === "create" ? (r.data as { id: number }).id : employeeId;
       router.push(`/employees/${id}`);
       router.refresh();
     });
@@ -288,27 +308,28 @@ export function RegistrationForm({
           </Section>
 
           {/* 5. Documents */}
-          <Section title="Documents received" subtitle="Tick each document handed over">
-            <div className="grid gap-2 sm:grid-cols-2">
-              {DOCUMENTS.map((d) => (
-                <Tick key={d.key} on={docs[d.key]} onChange={(on) => setDocs((s) => ({ ...s, [d.key]: on }))}>
-                  {d.label}
-                </Tick>
-              ))}
-            </div>
+          <Section title="Attachments" subtitle="Upload or photograph up to 5 images per attachment">
+            <DocumentImagesField
+              value={docImgs}
+              onChange={setDocImgs}
+              onRemoveSaved={(docId) => setRemovedDocs((s) => [...s, docId])}
+              legacyTicks={initial.docs}
+            />
           </Section>
 
           {/* 6. Rules & agreement */}
-          <Section title="Rules & agreement">
-            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/85">
-              {RULES.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ol>
-            <p className="mt-4 rounded-xl bg-white/60 p-3 text-sm leading-relaxed text-ink/80">{declarationText(company)}</p>
+          <Section title={hasFullRules(v.designation) ? "Rules & agreement" : "Agreement"}>
+            {hasFullRules(v.designation) && (
+              <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-ink/85">
+                {rulesFor(v.designation).map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ol>
+            )}
+            <p className="rounded-xl bg-white/60 p-3 text-sm leading-relaxed text-ink/80">{declarationText(company, v.designation)}</p>
             <div className="mt-4">
               <Tick on={agreed} onChange={setAgreed} strong>
-                The employee has read and agreed to these rules and the declaration
+                The employee has read and agreed to {hasFullRules(v.designation) ? "these rules and the declaration" : "the declaration"}
               </Tick>
               {agreed && agreedNote && <p className="mt-1.5 pl-1 text-xs text-muted">{agreedNote}</p>}
               <p className="mt-1.5 pl-1 text-xs text-muted">Signatures are taken on the printed form (Employee page → Print form, English or සිංහල).</p>
@@ -323,12 +344,12 @@ export function RegistrationForm({
           </Section>
           <Card className="space-y-2 p-4">
             <Button type="submit" className="w-full" disabled={pending}>
-              <Save size={15} /> {pending ? "Saving…" : mode === "create" ? "Register employee" : "Save changes"}
+              <Save size={15} /> {progress ?? (pending ? "Saving…" : mode === "create" ? "Register employee" : "Save changes")}
             </Button>
             <Link href={back} className="block text-center text-sm text-muted hover:text-ink">
               Cancel
             </Link>
-            {mode === "edit" && (
+            {mode === "edit" && canPrint && (
               <div className="space-y-1">
                 <div className="text-center text-xs text-muted">Print form (saved details)</div>
                 <div className="flex justify-center gap-4">

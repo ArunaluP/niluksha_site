@@ -6,4 +6,4 @@ import { api, toId } from "@/lib/api";
  * Makes a new 7-day booking link and returns { number, message, waUrl, link, summary }.
  * Open waUrl to get WhatsApp with the customer's number and the message filled in.
  */
-export const POST = api<{ id: string }>({ permission: "createBooking" }, async ({ params, user }) => prepareWhatsappBooking(toId(params.id, "Booking"), user));
+export const POST = api<{ id: string }>({ permission: "bookings.share" }, async ({ params, user }) => prepareWhatsappBooking(toId(params.id, "Booking"), user));

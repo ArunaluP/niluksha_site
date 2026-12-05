@@ -37,7 +37,7 @@ export function SettingsForm({ initial }: { initial: S }) {
       <Field
         label="Company name in Sinhala"
         error={err.company_name_si}
-        hint="Shown on the Sinhala employee registration form. Leave empty to use the English name."
+        hint="Shown on the Sinhala registration form and ID card. Leave empty to use the English name."
         className="sm:col-span-2"
       >
         <Input value={v.company_name_si} onChange={(e) => setV({ ...v, company_name_si: e.target.value })} placeholder="උදා: සදාසරණ උපස්ථාන සේවා" />

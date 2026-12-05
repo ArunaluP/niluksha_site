@@ -7,6 +7,8 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    "deploy-iis/**", // npm run build:iis output
+    "iis/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

@@ -2,6 +2,7 @@ import { CalendarDays, Download, FileText, HeartPulse, Link2Off, MapPin, Package
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { brandUrl, brandVersions } from "@/features/settings/service";
 import { money, niceDate, nicePeriod, niceTime } from "@/components/ui";
 import { bookingForToken, placeOf, STATUS_TITLE, statusLine } from "@/features/bookings/confirmation";
 import { toIsoDate } from "@/lib/dates";
@@ -69,12 +70,12 @@ export default async function BookingLinkPage({ params }: PageProps<"/b/[token]"
           <Row icon={<User size={15} />} label="Patient" value={b.patientName} />
           <Row icon={<Package size={15} />} label="Package" value={b.packageName || `${b.durationHours}-hour care session`} />
           {where && <Row icon={<MapPin size={15} />} label={b.locationType === "hospital" ? "Hospital" : "Home"} value={where} />}
-          {b.status === "assigned" && b.employeeName && <Row icon={<Stethoscope size={15} />} label="Caregiver" value={b.employeeName} />}
+          {(b.status === "assigned" || b.status === "in_service") && b.employeeName && <Row icon={<Stethoscope size={15} />} label="Caregiver" value={b.employeeName} />}
         </dl>
 
-        <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
+        <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-4">
           <span className="text-sm text-slate-500">Estimated amount{b.days > 1 ? ` (${money(b.rate)} × ${b.days} days)` : ""}</span>
-          <span className="text-2xl font-semibold text-slate-900">{money(b.estimate)}</span>
+          <span className="shrink-0 whitespace-nowrap text-2xl font-semibold text-slate-900">{money(b.estimate)}</span>
         </div>
         <p className="mt-1 text-right text-xs text-slate-400">The final amount is on your invoice.</p>
 
@@ -104,14 +105,20 @@ export default async function BookingLinkPage({ params }: PageProps<"/b/[token]"
   );
 }
 
-function Shell({ company, phone, children }: { company?: string; phone?: string; children: ReactNode }) {
+async function Shell({ company, phone, children }: { company?: string; phone?: string; children: ReactNode }) {
+  const logoUrl = brandUrl("logo", (await brandVersions()).logo);
   return (
     <main className="flex min-h-dvh items-start justify-center px-4 py-8 sm:items-center">
       <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-[0_24px_70px_-30px_rgba(30,27,75,0.45)]">
         <header className="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#6658f5] text-white">
-            <HeartPulse size={20} />
-          </span>
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoUrl} alt="" className="h-12 max-w-[96px] shrink-0 object-contain" />
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#6658f5] text-white">
+              <HeartPulse size={20} />
+            </span>
+          )}
           <div className="min-w-0">
             <div className="truncate font-semibold text-slate-900">{company || "Care Services"}</div>
             {phone && <div className="text-xs text-slate-500">Tel: {phone}</div>}

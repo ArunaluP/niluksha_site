@@ -6,7 +6,7 @@ import { NotFoundError } from "@/lib/errors";
  * GET /api/employees/:id/photo   the employee's webcam photo (JPEG/PNG).
  * Pages add ?v=<last change> so a new photo is fetched; the same URL may be cached privately.
  */
-export const GET = api<{ id: string }>({ permission: "viewMasterData" }, async ({ params, user }) => {
+export const GET = api<{ id: string }>({ permission: "employees.view" }, async ({ params, user }) => {
   const photo = await getEmployeePhoto(toId(params.id, "Employee"), user);
   if (!photo) throw new NotFoundError("Photo");
   return new Response(new Uint8Array(photo.data), {

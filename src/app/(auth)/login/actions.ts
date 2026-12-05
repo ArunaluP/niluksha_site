@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import * as z from "zod";
-import { LoginSchema, loginWithPassword } from "@/features/auth/service";
+import { LoginSchema, logLogout, loginWithPassword } from "@/features/auth/service";
+import { getCurrentUser } from "@/lib/dal";
 import { AppError } from "@/lib/errors";
 import { deleteSession } from "@/lib/session";
 
@@ -32,6 +33,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 }
 
 export async function logout() {
+  await logLogout(await getCurrentUser());
   await deleteSession();
   redirect("/login");
 }

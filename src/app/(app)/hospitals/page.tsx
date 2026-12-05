@@ -7,7 +7,7 @@ import { requirePermission } from "@/lib/dal";
 import { hasPermission } from "@/lib/permissions";
 import { createHospitalAction, updateHospitalAction } from "../_actions/records";
 
-export const metadata = { title: "Hospitals · Care Booking" };
+export const metadata = { title: "Hospitals · CareLink" };
 
 const FIELDS: FieldDef[] = [
   { name: "name", label: "Hospital name", required: true, full: true },
@@ -29,18 +29,19 @@ const FIELDS: FieldDef[] = [
 ];
 
 export default async function HospitalsPage({ searchParams }: PageProps<"/hospitals">) {
-  const user = await requirePermission("viewMasterData");
+  const user = await requirePermission("hospitals.view", "hospitals.create", "hospitals.edit");
   const raw = Object.fromEntries(Object.entries(await searchParams).filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const parsed = HospitalListQuery.safeParse(raw);
   const list = await listHospitals(parsed.success ? parsed.data : {});
-  const canEdit = hasPermission(user, "manageHospitals");
+  const canCreate = hasPermission(user, "hospitals.create");
+  const canEdit = hasPermission(user, "hospitals.edit");
 
   return (
     <div>
       <PageHeader
         title="Hospitals"
         subtitle="Private and government hospitals where care sessions take place"
-        actions={canEdit && <EntityFormButton mode="create" title="Add hospital" fields={FIELDS} initial={{ type: "private" }} action={createHospitalAction} success="Hospital added" buttonLabel="Add hospital" />}
+        actions={canCreate && <EntityFormButton mode="create" title="Add hospital" fields={FIELDS} initial={{ type: "private" }} action={createHospitalAction} success="Hospital added" buttonLabel="Add hospital" />}
       />
       <Card strong>
         <div className="border-b border-indigo-100/60 px-4 py-3">

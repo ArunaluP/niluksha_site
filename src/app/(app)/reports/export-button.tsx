@@ -7,7 +7,7 @@ import { Button, cn } from "@/components/ui";
 import { Dialog } from "@/components/ui/client";
 
 type Destination = "download" | "drive" | "both";
-export type DriveInfo = { ready: boolean; canSave: boolean; folderName: string | null; connected: boolean };
+export type DriveInfo = { ready: boolean; canSave: boolean; canDownload: boolean; folderName: string | null; connected: boolean };
 
 const KEY = "cb-export-destination";
 
@@ -36,15 +36,15 @@ export function ExportButton({
   function savedChoice(): Destination {
     try {
       const saved = localStorage.getItem(KEY) as Destination | null;
-      if (saved === "download" || (driveOk && (saved === "drive" || saved === "both"))) return saved;
+      if ((saved === "download" && drive.canDownload) || (driveOk && (saved === "drive" || (saved === "both" && drive.canDownload)))) return saved;
     } catch {}
-    return "download";
+    return drive.canDownload ? "download" : "drive";
   }
 
   const driveReason = !drive.canSave
-    ? "Your role can download reports only."
+    ? "Your role can't save reports to Google Drive."
     : !drive.connected
-      ? "Google Drive isn't connected. The Director can connect it in Settings."
+      ? "Google Drive isn't connected. The administrator can connect it in Settings."
       : !drive.ready
         ? "Google Drive needs attention in Settings (folder missing or access removed)."
         : null;
@@ -124,7 +124,14 @@ export function ExportButton({
           </div>
         ) : (
           <div className="space-y-3">
-            <Choice active={dest === "download"} onClick={() => setDest("download")} icon={<MonitorDown size={20} />} title="Download to this computer" text="The .xlsx file goes to your Downloads folder." />
+            <Choice
+              active={dest === "download"}
+              disabled={!drive.canDownload}
+              onClick={() => setDest("download")}
+              icon={<MonitorDown size={20} />}
+              title="Download to this computer"
+              text={drive.canDownload ? "The .xlsx file goes to your Downloads folder." : "Your role can't download Excel files."}
+            />
             <Choice
               active={dest === "drive"}
               disabled={!driveOk}
@@ -135,7 +142,7 @@ export function ExportButton({
             />
             <Choice
               active={dest === "both"}
-              disabled={!driveOk}
+              disabled={!driveOk || !drive.canDownload}
               onClick={() => setDest("both")}
               icon={<Download size={20} />}
               title="Both"

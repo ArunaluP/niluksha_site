@@ -13,7 +13,7 @@ import { hasPermission } from "@/lib/permissions";
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.redirect(new URL("/login", req.url));
-  if (!hasPermission(user, "manageSettings")) return NextResponse.redirect(new URL("/no-access", req.url));
+  if (!hasPermission(user, "settings.manage")) return NextResponse.redirect(new URL("/no-access", req.url));
   try {
     const state = randomBytes(24).toString("base64url");
     const res = NextResponse.redirect(authUrl(state, req.nextUrl.origin));

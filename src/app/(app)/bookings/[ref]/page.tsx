@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AssignButton, ConfirmButton, IgnoreButton } from "@/components/app/booking-actions";
 import { BookingJourney } from "@/components/app/booking-journey";
+import { DeliverButton, EndEarlyButton } from "@/components/app/deliver-actions";
 import { WhatsappShare } from "@/components/app/whatsapp-share";
 import { LinkButton, niceDate } from "@/components/ui";
 import { ActionButton } from "@/components/ui/client";
@@ -14,13 +15,13 @@ import { getBookingJourney } from "@/features/bookings/journey";
 import { getBooking, getBookingByNo } from "@/features/bookings/service";
 import { listPackages } from "@/features/packages/service";
 import { requirePermission } from "@/lib/dal";
-import { today } from "@/lib/dates";
+import { lkTime, today } from "@/lib/dates";
 import { NotFoundError } from "@/lib/errors";
-import { hasPermission } from "@/lib/permissions";
-import { deliverBookingAction, unassignEmployeeAction } from "../../_actions/bookings";
+import { canAccessBooking, canAccessBranch, hasPermission, type Permission, type ScopedPermission } from "@/lib/permissions";
+import { unassignEmployeeAction } from "../../_actions/bookings";
 import { EditBookingButton } from "./edit-booking";
 
-export const metadata = { title: "Booking · Care Booking" };
+export const metadata = { title: "Booking · CareLink" };
 
 const BOOKING_NO = /^BK-\d{4}-\d{5}$/i;
 /** Only our own Reports page may be the "Back" target (no open redirects). */
@@ -43,7 +44,7 @@ function queryString(sp: Record<string, string | string[] | undefined>) {
  * Old links (/bookings/12) redirect here, keeping the query string.
  */
 export default async function BookingDetailPage({ params, searchParams }: PageProps<"/bookings/[ref]">) {
-  const user = await requirePermission("viewReports");
+  const user = await requirePermission("bookings.view", "bookings.assign", "bookings.deliver", "bookings.share", "bookings.callList", "bookings.create", "reports.view");
   const ref = decodeURIComponent((await params).ref);
   const sp = await searchParams;
 
@@ -66,15 +67,17 @@ export default async function BookingDetailPage({ params, searchParams }: PagePr
     bookingLinkSummary(b.id),
   ]);
 
-  const can = (p: Parameters<typeof hasPermission>[1]) => hasPermission(user, p);
-  const lastDay = b.endDate ?? b.serviceDate; // deliver on or after the last day
+  const can = (p: Permission) => hasPermission(user, p);
+  /** Branch-aware: the permission must cover this booking's branch (new bookings have none yet). */
+  const canHere = (p: ScopedPermission) => canAccessBooking(user, p, b.branchId);
+  const canInvoice = (p: "invoices.view" | "invoices.print") => !!b.invoice && canAccessBranch(user, p, b.branchId);
   const t = today();
   const back = typeof sp.back === "string" ? sp.back : undefined;
   const fromReports = sp.from === "reports" && back && SAFE_BACK.test(back) ? back : null;
 
   const actions = (
     <>
-      {(b.status === "pending" || b.status === "confirmed" || b.status === "assigned") && can("createBooking") && (
+      {(b.status === "pending" || b.status === "confirmed" || b.status === "assigned" || b.status === "in_service") && can("bookings.create") && (b.branchId === null || canHere("bookings.view")) && (
         <EditBookingButton
           booking={{ ...b, locationType: b.locationType as "home" | "hospital" }}
           hospitals={hospitalList}
@@ -82,9 +85,12 @@ export default async function BookingDetailPage({ params, searchParams }: PagePr
           today={t}
         />
       )}
-      {b.status === "pending" && can("useCallList") && <ConfirmButton bookingId={b.id} size="md" />}
-      {b.status === "confirmed" && can("assignEmployee") && <AssignButton bookingId={b.id} bookingNo={b.bookingNo} serviceDate={b.serviceDate} size="md" />}
-      {b.status === "assigned" && can("assignEmployee") && (
+      {b.status === "pending" && can("bookings.callList") && <ConfirmButton bookingId={b.id} size="md" />}
+      {b.status === "confirmed" && canHere("bookings.assign") && <AssignButton bookingId={b.id} bookingNo={b.bookingNo} serviceDate={b.serviceDate} size="md" />}
+      {b.status === "in_service" && canHere("bookings.assign") && (
+        <AssignButton bookingId={b.id} bookingNo={b.bookingNo} serviceDate={b.serviceDate} currentEmployeeId={b.employeeId} label="Change caregiver" variant="secondary" size="md" />
+      )}
+      {b.status === "assigned" && canHere("bookings.assign") && (
         <>
           <AssignButton bookingId={b.id} bookingNo={b.bookingNo} serviceDate={b.serviceDate} currentEmployeeId={b.employeeId} label="Reassign" variant="secondary" size="md" />
           <ActionButton action={unassignEmployeeAction} input={{ id: b.id }} size="md" confirm="Remove the employee and move the booking back to Confirmed?" success="Employee removed">
@@ -92,23 +98,21 @@ export default async function BookingDetailPage({ params, searchParams }: PagePr
           </ActionButton>
         </>
       )}
-      {b.status === "assigned" && can("markDelivered") && (
-        <ActionButton
-          action={deliverBookingAction}
-          input={{ id: b.id, note: "Session completed" }}
-          variant="primary"
-          size="md"
-          disabled={lastDay > t}
-          confirm={`Mark ${b.bookingNo} as delivered? An invoice will be created.`}
-          success="Delivered — invoice created"
-        >
-          {lastDay > t ? `Deliver on ${niceDate(lastDay)}` : "Mark delivered"}
-        </ActionButton>
+      {(b.status === "assigned" || b.status === "in_service") && canHere("bookings.deliver") && (
+        <DeliverButton
+          booking={{ id: b.id, bookingNo: b.bookingNo, serviceDate: b.serviceDate, days: b.days, deliveredDays: b.deliveredDays, employeeName: b.employeeName }}
+          delivered={b.deliveredDayList.map((d) => ({ ...d, deliveredAt: d.deliveredAt.toISOString() }))}
+          today={t}
+          now={`${niceDate(t)}, ${lkTime(new Date()).slice(0, 5)}`}
+        />
       )}
-      {["pending", "confirmed", "assigned"].includes(b.status) && can("useCallList") && (
+      {b.status === "in_service" && b.deliveredDays > 0 && canHere("bookings.deliver") && (
+        <EndEarlyButton booking={{ id: b.id, bookingNo: b.bookingNo, days: b.days, deliveredDays: b.deliveredDays }} />
+      )}
+      {["pending", "confirmed", "assigned"].includes(b.status) && can("bookings.callList") && (b.branchId === null || canHere("bookings.view")) && (
         <IgnoreButton bookingId={b.id} bookingNo={b.bookingNo} assigned={b.status === "assigned"} size="md" />
       )}
-      {b.status !== "ignored" && can("createBooking") && (
+      {b.status !== "ignored" && canHere("bookings.share") && (
         <WhatsappShare
           kind="booking"
           id={b.id}
@@ -118,12 +122,14 @@ export default async function BookingDetailPage({ params, searchParams }: PagePr
           summary={{ ...linkSum, activeUntil: linkSum.activeUntil?.toISOString() ?? null, lastViewed: linkSum.lastViewed?.toISOString() ?? null }}
         />
       )}
-      <LinkButton href={`/bookings/${b.bookingNo}/print`} variant="secondary" size="md">
-        <Printer size={16} /> Print booking
-      </LinkButton>
-      {b.invoice && can("viewInvoices") && (
+      {canHere("bookings.share") && (
+        <LinkButton href={`/bookings/${b.bookingNo}/print`} variant="secondary" size="md">
+          <Printer size={16} /> Print booking
+        </LinkButton>
+      )}
+      {b.invoice && (canInvoice("invoices.view") || canInvoice("invoices.print")) && (
         <LinkButton href={`/invoices/${b.invoice.id}`} size="md">
-          <FileText size={16} /> {b.status === "delivered" && can("printInvoice") ? "Print invoice" : "Invoice"} {b.invoice.invoiceNo}
+          <FileText size={16} /> {b.status === "delivered" && canInvoice("invoices.print") ? "Print invoice" : "Invoice"} {b.invoice.invoiceNo}
         </LinkButton>
       )}
     </>
@@ -139,8 +145,8 @@ export default async function BookingDetailPage({ params, searchParams }: PagePr
         journey={journey}
         variant="page"
         actions={actions}
-        canViewCustomer={can("manageCustomers")}
-        canViewInvoice={can("viewInvoices")}
+        canViewCustomer={can("customers.view")}
+        canViewInvoice={canInvoice("invoices.view")}
         extras={{ customerAltPhone: b.customerAltPhone, customerAddress: cust?.address, careNotes: pat?.careNotes, employeePhone: b.employeePhone }}
       />
     </div>

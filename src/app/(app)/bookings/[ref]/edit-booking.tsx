@@ -16,6 +16,7 @@ type Props = {
     bookingNo: string;
     serviceDate: string;
     days: number;
+    deliveredDays: number;
     rate: string;
     status: string;
     startTime: string;
@@ -46,7 +47,8 @@ export function EditBookingButton({
 }: Props) {
   const [open, setOpen] = useState(false);
   /** Once a caregiver is assigned only the number of days (and notes) can change. */
-  const daysOnly = booking.status === "assigned";
+  const daysOnly = booking.status === "assigned" || booking.status === "in_service";
+  const inService = booking.status === "in_service";
   const [f, setF] = useState({
     serviceDate: booking.serviceDate,
     days: booking.days,
@@ -116,7 +118,9 @@ export function EditBookingButton({
             : `Edit ${booking.bookingNo}`
         }
         subtitle={
-          daysOnly
+          inService
+            ? `${booking.deliveredDays} day${booking.deliveredDays === 1 ? " is" : "s are"} delivered; keep more days than that (or use "End session early"). The caregiver must be free on the new days.`
+            : daysOnly
             ? "The caregiver must be free on every day. Unassign to change other details."
             : "Details can be changed until an employee is assigned; the number of days until it is delivered."
         }
@@ -124,6 +128,7 @@ export function EditBookingButton({
         {daysOnly ? (
           <div className="grid gap-4">
             <DaysStepper
+              min={inService ? booking.deliveredDays + 1 : 1}
               value={f.days}
               onChange={(days) => setF({ ...f, days })}
               startDate={booking.serviceDate}

@@ -1,12 +1,12 @@
 /**
  * Clears the database for going live: removes all test data and keeps only
- *   - ONE Director login (password unchanged)
+ *   - ONE Super Admin login (password unchanged)
  *   - the DEFAULT package
  *   - the company settings (name, address, phone, public web address, prefixes)
  * Numbering starts again (BK-…-00001, INV-…-00001, CUS-00001, …).
  *
- *   npm run db:reset                                -> asks which Director to keep
- *   npm run db:reset -- --keep director@company.lk  -> keeps this Director
+ *   npm run db:reset                                -> asks which Super Admin to keep
+ *   npm run db:reset -- --keep director@company.lk  -> keeps this Super Admin
  *
  * Safety:
  *   1. A full backup is written to backups/ first (restore: see the end of this file's output).
@@ -35,10 +35,12 @@ const CLEAR = [
   "google_drive_connection",
   "invoices",
   "booking_status_logs",
+  "booking_days",
   "bookings",
   "patients",
   "customers",
   "employee_leaves",
+  "employee_documents",
   "employee_photos",
   "employees",
   "hospitals",
@@ -67,19 +69,19 @@ async function main() {
 
     // ---------------------------------------------------------------- what to keep
     const admins = await q<{ id: number; name: string; email: string; is_active: number }>(
-      "SELECT id, name, email, is_active FROM users WHERE role = 'admin' ORDER BY is_active DESC, id",
+      "SELECT u.id, u.name, u.email, u.is_active FROM users u JOIN roles r ON r.id = u.role_id WHERE r.is_super_admin = 1 ORDER BY u.is_active DESC, u.id",
     );
-    if (!admins.length) throw new Error("There is no Director (admin) login. Create one first: npm run user:create");
+    if (!admins.length) throw new Error("There is no Super Admin login. Create one first: npm run create-user");
     let keep = admins[0];
     if (keepArg) {
       const found = admins.find((a) => a.email.toLowerCase() === keepArg.toLowerCase());
-      if (!found) throw new Error(`No Director with email ${keepArg}. Directors: ${admins.map((a) => a.email).join(", ")}`);
+      if (!found) throw new Error(`No Super Admin with email ${keepArg}. Super Admins: ${admins.map((a) => a.email).join(", ")}`);
       keep = found;
     } else if (admins.length > 1) {
-      console.log("\nWhich Director login should stay?");
+      console.log("\nWhich Super Admin login should stay?");
       admins.forEach((a, i) => console.log(`  ${i + 1}. ${a.name} <${a.email}>${a.is_active ? "" : " (inactive)"}`));
       const n = Number(await ask(`Number (1-${admins.length}): `));
-      if (!Number.isInteger(n) || n < 1 || n > admins.length) throw new Error("Cancelled: no Director chosen.");
+      if (!Number.isInteger(n) || n < 1 || n > admins.length) throw new Error("Cancelled: no Super Admin chosen.");
       keep = admins[n - 1];
     }
 
@@ -107,7 +109,7 @@ async function main() {
     ];
     console.log(`\nDatabase: ${db}\n\nWILL BE DELETED:`);
     for (const [what, n] of plan) console.log(`  ${String(n).padStart(6)}  ${what}`);
-    console.log(`\nWILL STAY:\n  Login:    ${keep.name} <${keep.email}> (password unchanged)\n  Package:  ${keepPkg.name}${keepPkg.is_default ? "" : " (will become the default)"}\n  Settings: company name, address, phone, public web address, prefixes`);
+    console.log(`\nWILL STAY:\n  Login:    ${keep.name} <${keep.email}> (password unchanged)\n  Package:  ${keepPkg.name}${keepPkg.is_default ? "" : " (will become the default)"}\n  Settings: company name, address, phone, public web address, prefixes\n  Roles:    every role and its permissions (branch choices are cleared with the branches)`);
     console.log("  Numbering starts again: BK-…-00001, INV-…-00001, CUS-00001, EMP-0001 …\n");
 
     const answer = await ask('A backup is made first. Type RESET to delete, anything else to cancel: ');
@@ -128,7 +130,8 @@ async function main() {
       await c.query("UPDATE packages SET is_default = 1, is_active = 1 WHERE id = ?", [keepPkg.id]);
       await c.query("UPDATE settings SET updated_by = NULL");
       await c.query("UPDATE branches SET manager_user_id = NULL");
-      await c.query("UPDATE users SET branch_id = NULL, is_active = 1 WHERE id = ?", [keep.id]);
+      await c.query("UPDATE users SET is_active = 1, failed_logins = 0, locked_until = NULL WHERE id = ?", [keep.id]);
+      await c.query("UPDATE roles SET created_by = NULL");
       await c.query("DELETE FROM users WHERE id <> ?", [keep.id]);
       await c.query("DELETE FROM branches");
       await c.commit();

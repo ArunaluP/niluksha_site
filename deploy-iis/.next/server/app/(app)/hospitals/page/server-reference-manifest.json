@@ -1,0 +1,195 @@
+{
+  "node": {
+    "0043810288793f985572a4fb985644be0d81870734": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "logout",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "6029413de5c97de682d247a2137cb46e023a72df77": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "login",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "7f04d5b4a3e4581341eb3fffe7837dfef6550e9e50": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "updateBranchAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f094e78c2c1260701f69f4ed5106c93082c915ee4": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "updateHospitalAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f0c1ac4f34d4aaef7f72df84a9e869a18a5413632": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "saveLogoAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f10993840cebe41acaa4474a84473d68e27b94a15": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "createBranchAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f122ee550afa0121747c00b4b6c1e23bc14d94721": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "createPackageAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f1a2659096a3ad9cb7aa7990d4b27a7bbba6cf3cf": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "addLeaveAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f20dbba6c8f27ca22481d0cf115eba9837ac57e49": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "createHospitalAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f4951907587bab7c43f5e22d06d5fc0b519e7b665": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "removeEmployeeDocumentAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f601338976740855794ddd43a48fac4b0e9676e01": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "updateEmployeeAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f65db0b37bea9d2c71538b139fb0fd185f13fde57": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "updateCustomerAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f856b15615863f887c23508077ac93c84547b46fe": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "createEmployeeAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f8898ebff1d4268903eece92d6db4662af31fead0": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "updateSettingsAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f9279746a08e1f513fd837d388d67f6cc26145a25": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "updatePackageAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7fbd5a6a476ff66a1a5e4aaff878d1412e58906a61": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "removeLogoAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7fc41548a0ad037ae984bc24bb0e84a0cb6c8e65a9": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "addEmployeeDocumentAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7fd28eda4852bff167381fcf92f673875fa92152de": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "deleteLeaveAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7feac2190856be65bf3145d88ba9007fdd9fcfb962": {
+      "workers": {
+        "app/(app)/hospitals/page": {
+          "moduleId": 4554,
+          "async": false
+        }
+      },
+      "exportedName": "updatePatientAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    }
+  },
+  "edge": {}
+}

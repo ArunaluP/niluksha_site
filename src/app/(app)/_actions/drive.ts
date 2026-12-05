@@ -7,7 +7,7 @@ import { protectedAction } from "@/lib/action";
 
 /** Settings → Google Drive: save the folder link (checked with Google first). */
 export const setDriveFolderAction = protectedAction(
-  { permission: "manageSettings", schema: z.object({ folderLink: z.string().trim().min(1, { error: "Paste the folder link." }).max(500) }) },
+  { permission: "settings.manage", schema: z.object({ folderLink: z.string().trim().min(1, { error: "Paste the folder link." }).max(500) }) },
   async ({ folderLink }) => {
     const r = await setDriveFolder(folderLink);
     revalidatePath("/", "layout");
@@ -16,7 +16,7 @@ export const setDriveFolderAction = protectedAction(
 );
 
 /** Settings → Google Drive: forget the account (and cancel the key at Google). */
-export const disconnectDriveAction = protectedAction({ permission: "manageSettings", schema: z.object({}) }, async () => {
+export const disconnectDriveAction = protectedAction({ permission: "settings.manage", schema: z.object({}) }, async () => {
   await disconnectDrive();
   revalidatePath("/", "layout");
   return null;

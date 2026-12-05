@@ -11,7 +11,7 @@ import { NAME_FIELD_DEFS, nameInitial } from "@/components/app/name-field-defs";
 import { RELATIONSHIP_OTHER_MAX, relationshipLabel, selfPatientValues, whatsappNumberOf } from "@/lib/lk-rules";
 import { updateCustomerAction, updatePatientAction } from "../../_actions/records";
 
-export const metadata = { title: "Customer · Care Booking" };
+export const metadata = { title: "Customer · CareLink" };
 
 const CUSTOMER_FIELDS: FieldDef[] = [
   ...NAME_FIELD_DEFS,
@@ -46,7 +46,7 @@ const PATIENT_FIELDS: FieldDef[] = [
 ];
 
 export default async function CustomerPage({ params }: PageProps<"/customers/[id]">) {
-  await requirePermission("manageCustomers");
+  await requirePermission("customers.view");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const c = await getCustomer(id).catch((e) => {

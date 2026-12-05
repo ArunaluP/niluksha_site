@@ -1,21 +1,18 @@
 import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { USER_ROLES, type UserRole } from "@/db/schema";
 
 /**
  * Stateless session: a signed JWT (HS256) stored in an httpOnly cookie.
  * It holds only what is needed to route the user — never passwords or PII.
  * The DAL (src/lib/dal.ts) re-checks the user in the database on every request,
- * so a deactivated user or a role change takes effect immediately.
+ * so a disabled user / role or a permission change takes effect immediately.
  */
 export const SESSION_COOKIE = "cb_session";
 const SESSION_HOURS = 12; // one working day
 
 export type SessionPayload = {
   userId: number;
-  role: UserRole;
-  branchId: number | null;
 };
 
 function secretKey() {
@@ -38,9 +35,9 @@ export async function decrypt(token: string | undefined): Promise<SessionPayload
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secretKey(), { algorithms: ["HS256"] });
-    const { userId, role, branchId } = payload as Partial<SessionPayload>;
-    if (typeof userId !== "number" || !USER_ROLES.includes(role as UserRole)) return null;
-    return { userId, role: role as UserRole, branchId: typeof branchId === "number" ? branchId : null };
+    const { userId } = payload as Partial<SessionPayload>;
+    if (typeof userId !== "number") return null;
+    return { userId };
   } catch {
     return null; // expired, tampered or signed with another secret
   }

@@ -8,4 +8,4 @@ import { api, readBody } from "@/lib/api";
  * connected Google Drive folder (<folder>/<YYYY-MM>/) and `drive.link` returned.
  * Saving to Drive: Director + call center. Every export is logged.
  */
-export const POST = api({ permission: "viewReports" }, async ({ req, user }) => runExport(user, await readBody(req, ExportRequest)));
+export const POST = api({ permission: ["reports.export", "reports.drive"] }, async ({ req, user }) => runExport(user, await readBody(req, ExportRequest)));

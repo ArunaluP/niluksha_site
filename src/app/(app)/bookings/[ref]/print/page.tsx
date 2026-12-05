@@ -8,14 +8,13 @@ import { getBookingByNo } from "@/features/bookings/service";
 import { requirePermission } from "@/lib/dal";
 import { toIsoDate } from "@/lib/dates";
 import { NotFoundError } from "@/lib/errors";
-import { hasPermission } from "@/lib/permissions";
 import { PrintButton } from "./print-button";
 
-export const metadata = { title: "Booking confirmation · Care Booking" };
+export const metadata = { title: "Booking confirmation · CareLink" };
 
 /** Printable booking confirmation for the customer (A4, like the invoice). */
 export default async function BookingPrintPage({ params }: PageProps<"/bookings/[ref]/print">) {
-  const user = await requirePermission("viewReports");
+  const user = await requirePermission("bookings.share");
   const ref = decodeURIComponent((await params).ref);
   const found = await getBookingByNo(ref, user).catch((e) => {
     if (e instanceof NotFoundError) notFound();
@@ -36,7 +35,7 @@ export default async function BookingPrintPage({ params }: PageProps<"/bookings/
             <FileDown size={16} /> PDF
           </a>
           <PrintButton />
-          {hasPermission(user, "createBooking") && b.status !== "ignored" && (
+          {b.status !== "ignored" && (
             <WhatsappShare
               kind="booking"
               id={b.id}

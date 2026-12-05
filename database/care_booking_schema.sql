@@ -28,23 +28,90 @@ CREATE TABLE branches (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 2. Users (system logins)
+-- 2. Roles + users (system logins)
+--    A role is a set of permissions (src/lib/permission-catalog.ts). Branch-aware
+--    permissions carry a scope: 'own' (the user's branches), 'all', or 'selected'.
 -- ---------------------------------------------------------------------
+CREATE TABLE roles (
+  id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name            VARCHAR(80)  NOT NULL,
+  is_super_admin  TINYINT(1)   NOT NULL DEFAULT 0,   -- every permission, every branch
+  is_active       TINYINT(1)   NOT NULL DEFAULT 1,   -- disabled → its users cannot log in
+  created_by      INT UNSIGNED NULL,
+  created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_roles_name (name)
+) ENGINE=InnoDB;
+
 CREATE TABLE users (
   id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name           VARCHAR(120) NOT NULL,
   email          VARCHAR(160) NOT NULL,
   password_hash  VARCHAR(255) NOT NULL,
-  role           ENUM('admin','call_center','branch_manager') NOT NULL,
-  branch_id      INT UNSIGNED NULL,               -- required when role = branch_manager
+  role_id        INT UNSIGNED NOT NULL,
   is_active      TINYINT(1)   NOT NULL DEFAULT 1,
   last_login_at  DATETIME     NULL,
+  failed_logins  SMALLINT UNSIGNED NOT NULL DEFAULT 0,   -- wrong passwords in a row
+  locked_until   DATETIME     NULL,                      -- 5 wrong passwords → locked 15 minutes
   created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uq_users_email (email),
-  KEY idx_users_branch (branch_id),
-  CONSTRAINT fk_users_branch FOREIGN KEY (branch_id) REFERENCES branches(id)
+  KEY idx_users_role (role_id),
+  CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE role_permissions (
+  role_id     INT UNSIGNED NOT NULL,
+  permission  VARCHAR(40)  NOT NULL,
+  scope       ENUM('own','all','selected') NULL,
+  PRIMARY KEY (role_id, permission),
+  CONSTRAINT fk_role_permissions_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE role_permission_branches (
+  role_id     INT UNSIGNED NOT NULL,
+  permission  VARCHAR(40)  NOT NULL,
+  branch_id   INT UNSIGNED NOT NULL,
+  PRIMARY KEY (role_id, permission, branch_id),
+  KEY idx_rpb_branch (branch_id),
+  CONSTRAINT fk_rpb_permission FOREIGN KEY (role_id, permission) REFERENCES role_permissions(role_id, permission) ON DELETE CASCADE,
+  CONSTRAINT fk_rpb_branch FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE user_branches (
+  user_id    INT UNSIGNED NOT NULL,
+  branch_id  INT UNSIGNED NOT NULL,
+  PRIMARY KEY (user_id, branch_id),
+  KEY idx_user_branches_branch (branch_id),
+  CONSTRAINT fk_user_branches_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_user_branches_branch FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+INSERT INTO roles (id, name, is_super_admin) VALUES
+  (1, 'Super Admin', 1),
+  (2, 'Call Center', 0),
+  (3, 'Branch Manager', 0);
+
+-- Call Center: what it could do before, on all branches.
+INSERT INTO role_permissions (role_id, permission, scope) VALUES
+  (2, 'bookings.create', NULL), (2, 'bookings.callList', NULL),
+  (2, 'bookings.view', 'all'), (2, 'bookings.assign', 'all'), (2, 'bookings.deliver', 'all'), (2, 'bookings.share', 'all'),
+  (2, 'invoices.view', 'all'), (2, 'invoices.print', 'all'), (2, 'invoices.whatsapp', 'all'),
+  (2, 'customers.view', NULL), (2, 'customers.manage', NULL),
+  (2, 'employees.view', 'all'), (2, 'employees.print', 'all'),
+  (2, 'reports.view', 'all'), (2, 'reports.export', 'all'), (2, 'reports.drive', 'all'),
+  (2, 'hospitals.view', NULL), (2, 'branches.view', NULL), (2, 'packages.view', NULL);
+
+-- Branch Manager: the same work for the user's own branch + employee registration and leave.
+INSERT INTO role_permissions (role_id, permission, scope) VALUES
+  (3, 'bookings.create', NULL), (3, 'bookings.callList', NULL),
+  (3, 'bookings.view', 'own'), (3, 'bookings.assign', 'own'), (3, 'bookings.deliver', 'own'), (3, 'bookings.share', 'own'),
+  (3, 'invoices.view', 'own'), (3, 'invoices.print', 'own'), (3, 'invoices.whatsapp', 'own'),
+  (3, 'customers.view', NULL), (3, 'customers.manage', NULL),
+  (3, 'employees.view', 'own'), (3, 'employees.register', 'own'), (3, 'employees.edit', 'own'),
+  (3, 'employees.print', 'own'), (3, 'employees.leave', 'own'),
+  (3, 'reports.view', 'own'), (3, 'reports.export', 'own'), (3, 'reports.drive', 'own'),
+  (3, 'hospitals.view', NULL), (3, 'branches.view', NULL), (3, 'packages.view', NULL);
 
 ALTER TABLE branches
   ADD CONSTRAINT fk_branches_manager
@@ -110,6 +177,20 @@ CREATE TABLE employee_photos (
   data        MEDIUMBLOB   NOT NULL,
   updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_employee_photos_employee FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Images of the documents handed over (up to 5 per document); a document is ticked while it has an image
+CREATE TABLE employee_documents (
+  id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  employee_id  INT UNSIGNED NOT NULL,
+  doc_key      VARCHAR(30)  NOT NULL,
+  mime         VARCHAR(20)  NOT NULL,
+  data         MEDIUMBLOB   NOT NULL,
+  uploaded_by  INT UNSIGNED NULL,
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_employee_documents_employee (employee_id, doc_key),
+  CONSTRAINT fk_employee_documents_employee FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+  CONSTRAINT fk_employee_documents_user FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -229,7 +310,8 @@ CREATE TABLE bookings (
   customer_id      INT UNSIGNED NOT NULL,
   patient_id       INT UNSIGNED NOT NULL,
   service_date     DATE         NOT NULL,             -- first day
-  days             TINYINT UNSIGNED NOT NULL DEFAULT 1, -- number of days in a row (1-30), same caregiver
+  days             TINYINT UNSIGNED NOT NULL DEFAULT 1, -- number of days in a row (1-30)
+  delivered_days   TINYINT UNSIGNED NOT NULL DEFAULT 0, -- days delivered so far (all → status delivered)
   end_date         DATE GENERATED ALWAYS AS (service_date + INTERVAL (days - 1) DAY) STORED, -- last day
   start_time       TIME         NOT NULL DEFAULT '08:00:00',
   package_id       INT UNSIGNED NULL,             -- the package chosen (NULL only for very old rows)
@@ -241,7 +323,7 @@ CREATE TABLE bookings (
   bed_no           VARCHAR(30)  NULL,
   service_address  VARCHAR(255) NULL,             -- required when location_type = home
   rate             DECIMAL(10,2) NOT NULL,        -- copied from the package price
-  status           ENUM('pending','confirmed','ignored','assigned','delivered','invoice_printed')
+  status           ENUM('pending','confirmed','ignored','assigned','in_service','delivered','invoice_printed')
                    NOT NULL DEFAULT 'pending',
   employee_id      INT UNSIGNED NULL,             -- set on assignment
   branch_id        INT UNSIGNED NULL,             -- copied from employee on assignment
@@ -253,6 +335,7 @@ CREATE TABLE bookings (
   ignored_at       DATETIME     NULL,
   assigned_by      INT UNSIGNED NULL,
   assigned_at      DATETIME     NULL,
+  started_at       DATETIME     NULL,             -- real start = first delivery (start_time is set from it)
   delivered_by     INT UNSIGNED NULL,
   delivered_at     DATETIME     NULL,
   created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -261,7 +344,7 @@ CREATE TABLE bookings (
   -- Double-booking guard: one active booking per employee per date
   -- (NULL when not active, and UNIQUE allows many NULLs)
   busy_employee_id INT UNSIGNED GENERATED ALWAYS AS (
-    CASE WHEN status IN ('assigned','delivered','invoice_printed')
+    CASE WHEN status IN ('assigned','in_service','delivered','invoice_printed')
          THEN employee_id ELSE NULL END
   ) STORED,
 
@@ -295,11 +378,27 @@ CREATE TABLE bookings (
 -- ---------------------------------------------------------------------
 -- 9. Booking status history (confirm / ignore / assign / deliver / print)
 -- ---------------------------------------------------------------------
+-- One row per delivered day (who worked it). Delivery = the caregiver arrived; the first one sets started_at.
+CREATE TABLE booking_days (
+  booking_id    INT UNSIGNED     NOT NULL,
+  day_no        TINYINT UNSIGNED NOT NULL,      -- 1 = first day
+  service_date  DATE             NOT NULL,
+  employee_id   INT UNSIGNED     NULL,          -- the caregiver who worked this day
+  delivered_at  DATETIME         NOT NULL,
+  delivered_by  INT UNSIGNED     NULL,
+  PRIMARY KEY (booking_id, day_no),
+  KEY idx_booking_days_employee (employee_id, service_date),
+  KEY idx_booking_days_date (service_date),
+  CONSTRAINT fk_booking_days_booking  FOREIGN KEY (booking_id)   REFERENCES bookings(id) ON DELETE CASCADE,
+  CONSTRAINT fk_booking_days_employee FOREIGN KEY (employee_id)  REFERENCES employees(id),
+  CONSTRAINT fk_booking_days_user     FOREIGN KEY (delivered_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 CREATE TABLE booking_status_logs (
   id           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   booking_id   INT UNSIGNED NOT NULL,
-  from_status  ENUM('pending','confirmed','ignored','assigned','delivered','invoice_printed') NULL,
-  to_status    ENUM('pending','confirmed','ignored','assigned','delivered','invoice_printed') NOT NULL,
+  from_status  ENUM('pending','confirmed','ignored','assigned','in_service','delivered','invoice_printed') NULL,
+  to_status    ENUM('pending','confirmed','ignored','assigned','in_service','delivered','invoice_printed') NOT NULL,
   user_id      INT UNSIGNED NOT NULL,
   employee_id  INT UNSIGNED NULL,               -- "-> assigned" logs: who was assigned
   note         VARCHAR(255) NULL,
@@ -353,6 +452,16 @@ CREATE TABLE settings (
   updated_by   INT UNSIGNED NULL,
   updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_settings_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Images uploaded in Settings (key 'logo': the company logo on the employee ID card)
+CREATE TABLE app_images (
+  image_key   VARCHAR(30)  NOT NULL PRIMARY KEY,
+  mime        VARCHAR(20)  NOT NULL,
+  data        MEDIUMBLOB   NOT NULL,
+  updated_by  INT UNSIGNED NULL,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_app_images_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -445,6 +554,34 @@ CREATE TABLE booking_links (
   CONSTRAINT fk_booking_links_user    FOREIGN KEY (created_by) REFERENCES users(id)
 ) ENGINE=InnoDB;
 
+-- Activity log: who did what, in which module (logins, changes, prints, sends, exports)
+CREATE TABLE activity_logs (
+  id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  user_id      INT UNSIGNED NULL,
+  user_name    VARCHAR(120) NULL,                  -- copy at the time of the action
+  user_email   VARCHAR(190) NULL,                  -- also the e-mail typed on a failed login
+  module       VARCHAR(30)  NOT NULL,              -- bookings, invoices, employees, auth, …
+  action       VARCHAR(60)  NOT NULL,              -- bookings.assign, auth.login, …
+  result       ENUM('ok','failed','denied') NOT NULL DEFAULT 'ok',
+  summary      VARCHAR(500) NOT NULL,
+  entity_type  VARCHAR(30)  NULL,
+  entity_id    INT UNSIGNED NULL,
+  entity_ref   VARCHAR(60)  NULL,                  -- BK-2026-00017, EMP-0012, …
+  changes      JSON         NULL,
+  error        VARCHAR(255) NULL,
+  branch_id    INT UNSIGNED NULL,
+  ip           VARCHAR(45)  NULL,
+  user_agent   VARCHAR(255) NULL,
+  KEY idx_activity_created (created_at),
+  KEY idx_activity_module (module, created_at),
+  KEY idx_activity_user (user_id, created_at),
+  KEY idx_activity_branch (branch_id, created_at),
+  KEY idx_activity_entity (entity_type, entity_id),
+  CONSTRAINT fk_activity_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_activity_branch FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- Seed data
 -- ---------------------------------------------------------------------
@@ -457,7 +594,7 @@ INSERT INTO settings (setting_key, value) VALUES
   ('company_name',     'Company name here'),
   ('company_address',  'Company address here'),
   ('company_phone',    '000 000 0000'),
-  ('db_time_zone',     'UTC')  -- marker: times are stored in UTC (migration 011);
+  ('db_time_zone',     'UTC');  -- marker: times are stored in UTC (migration 011)
 
 -- ---------------------------------------------------------------------
 -- Availability query (free employees for a date, all branches)

@@ -24,7 +24,7 @@ export async function invoicePdf(inv: InvoiceDetails): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Invoice ${inv.invoiceNo}`);
   doc.setAuthor(inv.company.name || "Care Services");
-  doc.setCreator("Care Booking");
+  doc.setCreator("CareLink");
   const page = doc.addPage([W, H]);
   const reg = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);

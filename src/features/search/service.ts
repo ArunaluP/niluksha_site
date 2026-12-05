@@ -13,7 +13,7 @@ const pattern = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
  * Sidebar search (Ctrl+K): bookings, customers and employees, each limited to what the
- * user may open (branch managers: new bookings + own branch, own branch's employees).
+ * user may open (View bookings / View customers / View employees and their branches).
  */
 export async function globalSearch(raw: string, user: CurrentUser) {
   const q = raw.trim().slice(0, 60);
@@ -25,7 +25,7 @@ export async function globalSearch(raw: string, user: CurrentUser) {
   const bookingCustomer = alias(customers, "bc");
 
   const [bookingRows, customerRows, employeeRows] = await Promise.all([
-    hasPermission(user, "viewReports")
+    hasPermission(user, "bookings.view")
       ? db
           .select({
             bookingNo: bookings.bookingNo,
@@ -39,14 +39,14 @@ export async function globalSearch(raw: string, user: CurrentUser) {
           .innerJoin(bookingCustomer, eq(bookingCustomer.id, bookings.customerId))
           .where(
             and(
-              bookingScope(user, bookings.branchId),
+              bookingScope(user, "bookings.view", bookings.branchId),
               or(like(bookings.bookingNo, s), like(patients.fullName, s), like(bookingCustomer.fullName, s), like(bookingCustomer.phone, p)),
             ),
           )
           .orderBy(desc(bookings.serviceDate), desc(bookings.id))
           .limit(LIMIT)
       : [],
-    hasPermission(user, "manageCustomers")
+    hasPermission(user, "customers.view")
       ? db
           .select({ id: customers.id, customerNo: customers.customerNo, fullName: customers.fullName, phone: customers.phone })
           .from(customers)
@@ -54,14 +54,14 @@ export async function globalSearch(raw: string, user: CurrentUser) {
           .orderBy(asc(customers.fullName))
           .limit(LIMIT)
       : [],
-    hasPermission(user, "viewMasterData")
+    hasPermission(user, "employees.view")
       ? db
           .select({ id: employees.id, empNo: employees.empNo, fullName: employees.fullName, designation: employees.designation, branchName: branches.name })
           .from(employees)
           .innerJoin(branches, eq(branches.id, employees.branchId))
           .where(
             and(
-              branchScope(user, employees.branchId),
+              branchScope(user, "employees.view", employees.branchId),
               or(like(employees.fullName, s), like(employees.empNo, s), like(employees.fileNo, s), like(employees.phone, p), like(employees.nic, s)),
             ),
           )

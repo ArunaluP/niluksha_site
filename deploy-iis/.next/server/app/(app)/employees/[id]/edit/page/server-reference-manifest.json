@@ -1,0 +1,65 @@
+{
+  "node": {
+    "0043810288793f985572a4fb985644be0d81870734": {
+      "workers": {
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        }
+      },
+      "exportedName": "logout",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "6029413de5c97de682d247a2137cb46e023a72df77": {
+      "workers": {
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        }
+      },
+      "exportedName": "login",
+      "filename": "src/app/(auth)/login/actions.ts"
+    },
+    "7fc41548a0ad037ae984bc24bb0e84a0cb6c8e65a9": {
+      "workers": {
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        }
+      },
+      "exportedName": "addEmployeeDocumentAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f4951907587bab7c43f5e22d06d5fc0b519e7b665": {
+      "workers": {
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        }
+      },
+      "exportedName": "removeEmployeeDocumentAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f856b15615863f887c23508077ac93c84547b46fe": {
+      "workers": {
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        }
+      },
+      "exportedName": "createEmployeeAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    },
+    "7f601338976740855794ddd43a48fac4b0e9676e01": {
+      "workers": {
+        "app/(app)/employees/[id]/edit/page": {
+          "moduleId": 71172,
+          "async": false
+        }
+      },
+      "exportedName": "updateEmployeeAction",
+      "filename": "src/app/(app)/_actions/records.ts"
+    }
+  },
+  "edge": {}
+}

@@ -8,13 +8,13 @@ import { today } from "@/lib/dates";
 import { getSettings } from "@/lib/settings";
 import { RegistrationForm } from "../registration-form";
 
-export const metadata = { title: "Register employee · Care Booking" };
+export const metadata = { title: "Register employee · CareLink" };
 
 export default async function NewEmployeePage() {
-  const user = await requirePermission("manageEmployees");
+  const user = await requirePermission("employees.register");
   const [branchList, referrers, settings] = await Promise.all([
     // Branch managers register staff for their own branch only (the Branch field has just that one).
-    db.select({ id: branches.id, name: branches.name }).from(branches).where(branchScope(user, branches.id)).orderBy(asc(branches.name)),
+    db.select({ id: branches.id, name: branches.name }).from(branches).where(branchScope(user, "employees.register", branches.id)).orderBy(asc(branches.name)),
     listReferrers(user),
     getSettings(),
   ]);

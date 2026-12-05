@@ -13,7 +13,7 @@ export async function bookingPdf(b: BookingConfirmation): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Booking ${b.bookingNo}`);
   doc.setAuthor(b.company.name || "Care Services");
-  doc.setCreator("Care Booking");
+  doc.setCreator("CareLink");
   const page = doc.addPage([W, H]);
   const reg = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);

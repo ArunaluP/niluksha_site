@@ -2,11 +2,11 @@ import "server-only";
 import { and, asc, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/db";
-import { bookings, branches, customers, employees, hospitals, invoices, patients } from "@/db/schema";
+import { bookingDays, bookings, branches, customers, employees, hospitals, invoices, patients } from "@/db/schema";
 import type { CurrentUser } from "@/lib/dal";
 import { addDays, today } from "@/lib/dates";
 import { NotFoundError } from "@/lib/errors";
-import { branchScope } from "@/lib/permissions";
+import { allowedBranch, branchScope, canAccessBranch } from "@/lib/permissions";
 import { id, isoDate, pagination } from "@/lib/validation";
 import { daysBetween, periodLabel } from "./events";
 import { MAX_REPORT_DAYS } from "./service";
@@ -15,15 +15,15 @@ import { MAX_REPORT_DAYS } from "./service";
  * Employee report: who completed the most sessions in a period.
  *
  * "Completed" = the booking reached invoice_printed (the end of the flow).
- * Each DAY of a booking is one session, counted on the day it was worked:
- * a 5-day booking = 5 sessions, and only its days inside the period count
+ * Each DELIVERED day (booking_days) is one session, counted for the caregiver
+ * who worked it, on its date: a 5-day booking = 5 sessions (2 + 3 when the
+ * caregiver changed after day 2), and only days inside the period count
  * (hours and value too: days in the period x hours / price per day).
  * Ranking: most completed sessions first; a tie goes to whoever worked
  * most recently; then by name.
  *
- * Who sees what (same rule as the other reports):
- *   Director / call center → all branches (Director may pick one branch)
- *   Branch manager         → only sessions of their own branch
+ * Who sees what: the branches of the user's "Dashboard & reports" permission
+ * (a branch filter is kept only if it's one of them).
  * The branch of a session is bookings.branch_id (copied from the employee
  * when they were assigned), so moving an employee later doesn't move history.
  */
@@ -33,7 +33,7 @@ export const EmployeeReportQuery = z
   .object({
     from: isoDate.optional(),
     to: isoDate.optional(),
-    branchId: id.optional(), // Director only
+    branchId: id.optional(), // kept only if the user's report branches include it
     page: pagination.page,
     pageSize: z.coerce.number().int().min(1).max(100).default(50),
   })
@@ -58,41 +58,113 @@ export const EmployeeReportQuery = z
 
 export type EmployeeReportQueryInput = z.infer<typeof EmployeeReportQuery>;
 
-/** Completed bookings with at least one day in the period that this user may see. */
+/** Completed bookings this user may see (the days come from booking_days, see workIn). */
 function completedWhere(user: CurrentUser, q: EmployeeReportQueryInput, extra?: SQL): SQL {
-  const branchId = user.role === "admin" ? q.branchId : undefined;
+  const branchId = allowedBranch(user, "reports.view", q.branchId);
   return and(
     eq(bookings.status, "invoice_printed"),
-    lte(bookings.serviceDate, q.to),
-    gte(bookings.endDate, q.from),
-    branchScope(user, bookings.branchId),
+    branchScope(user, "reports.view", bookings.branchId),
     branchId ? eq(bookings.branchId, branchId) : undefined,
     extra,
   )!;
 }
 
-/** Days of the booking inside the period: from max(start, from) to min(end, to). */
-const daysIn = (q: EmployeeReportQueryInput) =>
-  sql`(DATEDIFF(LEAST(${bookings.endDate}, ${q.to}), GREATEST(${bookings.serviceDate}, ${q.from})) + 1)`;
+/**
+ * Days worked in the period, per booking and caregiver:
+ * { bookingId, employeeId, n (days), lastDay }. A caregiver change splits a booking in two rows.
+ */
+function workIn(q: EmployeeReportQueryInput) {
+  return db
+    .select({
+      bookingId: bookingDays.bookingId,
+      employeeId: bookingDays.employeeId,
+      n: sql<number>`COUNT(*)`.mapWith(Number).as("n"),
+      lastDay: sql<string>`MAX(${bookingDays.serviceDate})`.as("last_day"),
+    })
+    .from(bookingDays)
+    .where(and(gte(bookingDays.serviceDate, q.from), lte(bookingDays.serviceDate, q.to)))
+    .groupBy(bookingDays.bookingId, bookingDays.employeeId)
+    .as("work");
+}
 
-/** Every day of these bookings that falls in the period, counted per day (for the charts). */
-function perDayCounts(rows: { serviceDate: string; days: number }[], q: EmployeeReportQueryInput) {
-  const perDay = new Map<string, number>();
-  for (const r of rows) {
-    const start = String(r.serviceDate).slice(0, 10);
-    for (let i = 0; i < r.days; i++) {
-      const d = addDays(start, i);
-      if (d >= q.from && d <= q.to) perDay.set(d, (perDay.get(d) ?? 0) + 1);
-    }
+/** Finished sessions per day (for the charts). */
+async function perDayCounts(user: CurrentUser, q: EmployeeReportQueryInput, employeeId?: number) {
+  const rows = await db
+    .select({ day: bookingDays.serviceDate, n: sql<number>`COUNT(*)`.mapWith(Number) })
+    .from(bookingDays)
+    .innerJoin(bookings, eq(bookings.id, bookingDays.bookingId))
+    .where(
+      and(
+        completedWhere(user, q, employeeId ? eq(bookingDays.employeeId, employeeId) : undefined),
+        gte(bookingDays.serviceDate, q.from),
+        lte(bookingDays.serviceDate, q.to),
+      ),
+    )
+    .groupBy(bookingDays.serviceDate);
+  return new Map(rows.map((r) => [String(r.day).slice(0, 10), r.n]));
+}
+
+/** Sessions, hours, value and employees for a period (the graph's header + "vs previous"). */
+async function periodTotals(user: CurrentUser, q: EmployeeReportQueryInput) {
+  const work = workIn(q);
+  const [t] = await db
+    .select({
+      sessions: sql<number>`COALESCE(SUM(${work.n}), 0)`.mapWith(Number),
+      hours: sql<number>`COALESCE(SUM(${work.n} * ${bookings.durationHours}), 0)`.mapWith(Number),
+      value: sql<string>`COALESCE(SUM(${work.n} * ${bookings.rate}), 0)`,
+      employees: sql<number>`COUNT(DISTINCT ${work.employeeId})`.mapWith(Number),
+    })
+    .from(work)
+    .innerJoin(bookings, eq(bookings.id, work.bookingId))
+    .where(completedWhere(user, q));
+  return t;
+}
+
+/** Matrix columns: up to 31 days → days; up to 92 → Monday weeks; longer → months. */
+function matrixColumns(from: string, to: string) {
+  const days = daysBetween(from, to) + 1;
+  if (days <= 31) return { unit: "day" as const, cols: Array.from({ length: days }, (_, i) => addDays(from, i)).map((d) => ({ from: d, to: d })) };
+  if (days <= 92) return { unit: "week" as const, cols: buckets(from, to, new Map()).map((b) => ({ from: b.from, to: b.to })) };
+  const cols: { from: string; to: string }[] = [];
+  let start = from;
+  while (start <= to) {
+    const [y, m] = start.split("-").map(Number);
+    const monthEnd = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    cols.push({ from: start, to: monthEnd > to ? to : monthEnd });
+    start = addDays(monthEnd, 1);
   }
-  return perDay;
+  return { unit: "month" as const, cols };
+}
+
+/** Finished sessions per branch per column (rows = branches with sessions, busiest first). */
+async function branchMatrix(user: CurrentUser, q: EmployeeReportQueryInput) {
+  const rows = await db
+    .select({ branchId: bookings.branchId, branchName: branches.name, day: bookingDays.serviceDate, n: sql<number>`COUNT(*)`.mapWith(Number) })
+    .from(bookingDays)
+    .innerJoin(bookings, eq(bookings.id, bookingDays.bookingId))
+    .leftJoin(branches, eq(branches.id, bookings.branchId))
+    .where(and(completedWhere(user, q), gte(bookingDays.serviceDate, q.from), lte(bookingDays.serviceDate, q.to)))
+    .groupBy(bookings.branchId, branches.name, bookingDays.serviceDate);
+  const { unit, cols } = matrixColumns(q.from, q.to);
+  const col = (day: string) => cols.findIndex((c) => day >= c.from && day <= c.to);
+  const byBranch = new Map<string, { name: string; cells: number[]; total: number }>();
+  for (const r of rows) {
+    const key = String(r.branchId ?? "none");
+    const b = byBranch.get(key) ?? { name: r.branchName ?? "No branch", cells: new Array<number>(cols.length).fill(0), total: 0 };
+    const i = col(String(r.day).slice(0, 10));
+    if (i >= 0) b.cells[i] += r.n;
+    b.total += r.n;
+    byBranch.set(key, b);
+  }
+  return { unit, cols, rows: [...byBranch.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)) };
 }
 
 // ======================================================================= ranking
 export async function getEmployeeRanking(user: CurrentUser, q: EmployeeReportQueryInput, opts: { all?: boolean } = {}) {
   const where = completedWhere(user, q);
-  const sessions = sql<number>`COALESCE(SUM(${daysIn(q)}), 0)`.mapWith(Number);
-  const lastWorked = sql<string>`MAX(LEAST(${bookings.endDate}, ${q.to}))`;
+  const work = workIn(q);
+  const sessions = sql<number>`COALESCE(SUM(${work.n}), 0)`.mapWith(Number);
+  const lastWorked = sql<string>`MAX(${work.lastDay})`;
 
   const rows = await db
     .select({
@@ -104,20 +176,23 @@ export async function getEmployeeRanking(user: CurrentUser, q: EmployeeReportQue
       branchName: sql<string>`MIN(${branches.name})`, // branch of the sessions (one per employee in practice)
       sessions,
       daysWorked: sessions, // one booking per caregiver per day, so days worked = sessions
-      hours: sql<number>`COALESCE(SUM(${daysIn(q)} * ${bookings.durationHours}), 0)`.mapWith(Number),
-      value: sql<string>`COALESCE(SUM(${daysIn(q)} * ${bookings.rate}), 0)`,
+      hours: sql<number>`COALESCE(SUM(${work.n} * ${bookings.durationHours}), 0)`.mapWith(Number),
+      value: sql<string>`COALESCE(SUM(${work.n} * ${bookings.rate}), 0)`,
       lastWorked,
     })
-    .from(bookings)
-    .innerJoin(employees, eq(employees.id, bookings.employeeId))
+    .from(work)
+    .innerJoin(bookings, eq(bookings.id, work.bookingId))
+    .innerJoin(employees, eq(employees.id, work.employeeId))
     .leftJoin(branches, eq(branches.id, bookings.branchId))
     .where(where)
     .groupBy(employees.id, employees.empNo, employees.fullName, employees.designation, employees.status)
     .orderBy(desc(sessions), desc(lastWorked), asc(employees.fullName));
 
-  // Finished sessions per day (all employees in the list) for the chart.
-  const spans = await db.select({ serviceDate: bookings.serviceDate, days: bookings.days }).from(bookings).where(where);
-  const perDay = perDayCounts(spans, q);
+  // Finished sessions per day (all employees in the list) for the chart; the period
+  // just before (same length) for "vs previous"; branch x time matrix.
+  const days = daysBetween(q.from, q.to) + 1;
+  const prevQ = { ...q, from: addDays(q.from, -days), to: addDays(q.from, -1) };
+  const [perDay, previous, matrix] = await Promise.all([perDayCounts(user, q), periodTotals(user, prevQ), branchMatrix(user, q)]);
 
   const totals = rows.reduce(
     (t, r) => ({ sessions: t.sessions + r.sessions, hours: t.hours + r.hours, value: t.value + Number(r.value) }),
@@ -137,6 +212,8 @@ export async function getEmployeeRanking(user: CurrentUser, q: EmployeeReportQue
   return {
     period: { from: q.from, to: q.to, label: periodLabel(q.from, q.to) },
     totals: { ...totals, employees: rows.length, value: totals.value.toFixed(2) },
+    previous: { from: prevQ.from, to: prevQ.to, ...previous },
+    matrix,
     chart: { unit: daysBetween(q.from, q.to) + 1 <= 62 ? ("day" as const) : ("week" as const), bars: buckets(q.from, q.to, perDay) },
     items: ranked.slice(start, start + size),
     total: ranked.length,
@@ -188,7 +265,8 @@ export async function getEmployeeSessions(user: CurrentUser, empNo: string, q: E
     .where(eq(employees.empNo, empNo));
   if (!emp) throw new NotFoundError("Employee");
 
-  const where = completedWhere(user, q, eq(bookings.employeeId, emp.id));
+  const work = workIn(q);
+  const where = completedWhere(user, q, eq(work.employeeId, emp.id));
   const sessions = await db
     .select({
       id: bookings.id,
@@ -196,7 +274,7 @@ export async function getEmployeeSessions(user: CurrentUser, empNo: string, q: E
       serviceDate: bookings.serviceDate,
       days: bookings.days,
       endDate: bookings.endDate,
-      daysInPeriod: sql<number>`${daysIn(q)}`.mapWith(Number),
+      daysInPeriod: sql<number>`${work.n}`.mapWith(Number),
       startTime: bookings.startTime,
       packageName: bookings.packageName,
       durationHours: bookings.durationHours,
@@ -214,7 +292,8 @@ export async function getEmployeeSessions(user: CurrentUser, empNo: string, q: E
       invoiceNo: invoices.invoiceNo,
       printedAt: invoices.printedAt,
     })
-    .from(bookings)
+    .from(work)
+    .innerJoin(bookings, eq(bookings.id, work.bookingId))
     .innerJoin(customers, eq(customers.id, bookings.customerId))
     .innerJoin(patients, eq(patients.id, bookings.patientId))
     .leftJoin(hospitals, eq(hospitals.id, bookings.hospitalId))
@@ -223,12 +302,12 @@ export async function getEmployeeSessions(user: CurrentUser, empNo: string, q: E
     .where(where)
     .orderBy(desc(bookings.serviceDate), desc(bookings.startTime));
 
-  // A branch manager may only open employees of their own branch (unless they have sessions there).
-  if (user.role === "branch_manager" && emp.branchId !== user.branchId && sessions.length === 0) {
+  // Only employees of the user's report branches (or with sessions in them).
+  if (!canAccessBranch(user, "reports.view", emp.branchId) && sessions.length === 0) {
     throw new NotFoundError("Employee");
   }
 
-  const perDay = perDayCounts(sessions, q);
+  const perDay = await perDayCounts(user, q, emp.id);
   const chart = buckets(q.from, q.to, perDay);
 
   return {
@@ -250,12 +329,13 @@ export type EmployeeSessions = Awaited<ReturnType<typeof getEmployeeSessions>>;
 
 /** Every finished session in the period (all employees in scope), newest first — for Excel. */
 export async function listFinishedSessions(user: CurrentUser, q: EmployeeReportQueryInput) {
+  const work = workIn(q);
   return db
     .select({
       serviceDate: bookings.serviceDate,
       days: bookings.days,
       endDate: bookings.endDate,
-      daysInPeriod: sql<number>`${daysIn(q)}`.mapWith(Number),
+      daysInPeriod: sql<number>`${work.n}`.mapWith(Number),
       startTime: bookings.startTime,
       bookingNo: bookings.bookingNo,
       empNo: employees.empNo,
@@ -276,8 +356,9 @@ export async function listFinishedSessions(user: CurrentUser, q: EmployeeReportQ
       invoiceNo: invoices.invoiceNo,
       printedAt: invoices.printedAt,
     })
-    .from(bookings)
-    .innerJoin(employees, eq(employees.id, bookings.employeeId))
+    .from(work)
+    .innerJoin(bookings, eq(bookings.id, work.bookingId))
+    .innerJoin(employees, eq(employees.id, work.employeeId))
     .innerJoin(customers, eq(customers.id, bookings.customerId))
     .innerJoin(patients, eq(patients.id, bookings.patientId))
     .leftJoin(hospitals, eq(hospitals.id, bookings.hospitalId))

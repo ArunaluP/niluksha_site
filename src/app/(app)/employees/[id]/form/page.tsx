@@ -8,10 +8,10 @@ import {
   HEARD_FROM,
   HEARD_FROM_LABELS,
   HEARD_FROM_LABELS_SI,
-  RULES,
-  RULES_SI,
   declarationText,
   declarationTextSi,
+  hasFullRules,
+  rulesFor,
 } from "@/features/employees/registration";
 import { getEmployee } from "@/features/employees/service";
 import { requirePermission } from "@/lib/dal";
@@ -19,7 +19,7 @@ import { NotFoundError } from "@/lib/errors";
 import { getSettings } from "@/lib/settings";
 import { FormToolbar } from "./form-toolbar";
 
-export const metadata = { title: "Registration form · Care Booking" };
+export const metadata = { title: "Registration form · CareLink" };
 
 /** Every printed word, in English and in Sinhala (the wording of the company's paper form). */
 const TEXT = {
@@ -43,8 +43,9 @@ const TEXT = {
     guardian: "Guardian details",
     name: "Name",
     relationship: "Relationship",
-    documents: "Documents received",
+    documents: "Attachments",
     rules: "Rules & agreement",
+    agreement: "Agreement",
     recorded: (when: string, by: string | null) => `Agreement recorded in the system ${when}${by ? ` by ${by}` : ""}.`,
     officer: "Recruiting officer",
     signature: "Employee signature",
@@ -69,8 +70,9 @@ const TEXT = {
     guardian: "භාරකරුගේ විස්තරය",
     name: "නම",
     relationship: "සම්බන්ධතාවය",
-    documents: "භාරගන්නා ලද සහතික",
+    documents: "ඇමුණුම්",
     rules: "නීතිරීති හා එකඟතාවය",
+    agreement: "එකඟතාවය",
     recorded: (when: string, by: string | null) => `එකඟතාවය පද්ධතියේ සටහන් කළේ ${when}${by ? ` (${by})` : ""}.`,
     officer: "බඳවා ගැනීමේ නිලධාරී",
     signature: "සේවක අත්සන",
@@ -83,13 +85,13 @@ const SINHALA_FONT = { fontFamily: '"Noto Sans Sinhala", "Nirmala UI", "Iskoola 
 
 /** The employee registration form on one A4 page, filled in, ready to sign. ?lang=si → Sinhala. */
 export default async function EmployeeFormPage({ params, searchParams }: PageProps<"/employees/[id]/form">) {
-  const user = await requirePermission("viewMasterData");
+  const user = await requirePermission("employees.print");
   const id = Number((await params).id);
   const lang: FormLang = (await searchParams).lang === "si" ? "si" : "en";
   const t = TEXT[lang];
   const si = lang === "si";
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const e = await getEmployee(id, user).catch((err) => {
+  const e = await getEmployee(id, user, "employees.print").catch((err) => {
     if (err instanceof NotFoundError) notFound();
     throw err;
   });
@@ -194,13 +196,15 @@ export default async function EmployeeFormPage({ params, searchParams }: PagePro
         </div>
 
         {/* Rules */}
-        <Heading si={si}>{t.rules}</Heading>
-        <ol className="list-decimal space-y-0.5 pl-5 text-slate-700">
-          {(si ? RULES_SI : RULES).map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ol>
-        <p className="mt-3 leading-relaxed text-slate-700 print:mt-2 print:leading-snug">{si ? declarationTextSi(companySi) : declarationText(company)}</p>
+        <Heading si={si}>{hasFullRules(e.designation) ? t.rules : t.agreement}</Heading>
+        {hasFullRules(e.designation) && (
+          <ol className="list-decimal space-y-0.5 pl-5 text-slate-700">
+            {rulesFor(e.designation, si).map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ol>
+        )}
+        <p className="mt-3 leading-relaxed text-slate-700 print:mt-2 print:leading-snug">{si ? declarationTextSi(companySi, e.designation) : declarationText(company, e.designation)}</p>
         {e.rulesAgreedAt && (
           <p className="mt-2 text-[11px] text-slate-500">{t.recorded(niceDateTime(e.rulesAgreedAt), e.rulesAgreedByName)}</p>
         )}

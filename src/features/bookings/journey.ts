@@ -5,7 +5,7 @@ import { bookings, bookingStatusLogs, branches, customers, employees, hospitals,
 import type { CurrentUser } from "@/lib/dal";
 import { NotFoundError } from "@/lib/errors";
 import { utcDate } from "@/lib/dates";
-import { canAccessBooking } from "@/lib/permissions";
+import { canSeeBooking } from "@/lib/permissions";
 import { classifyEvent, EVENT_LABELS, type EventKey } from "../reports/events";
 
 /**
@@ -23,7 +23,7 @@ const MILESTONE_LABELS: Record<MilestoneKey, string> = {
   booked: "Booked",
   confirmed: "Confirmed",
   assigned: "Assigned",
-  delivered: "Delivered",
+  delivered: "Delivered (care started)",
   invoice_printed: "Invoice printed",
 };
 
@@ -86,6 +86,8 @@ export async function getBookingJourney(ref: string, user: CurrentUser) {
       bedNo: bookings.bedNo,
       serviceAddress: bookings.serviceAddress,
       notes: bookings.notes,
+      deliveredDays: bookings.deliveredDays,
+      startedAt: sql<string | null>`${bookings.startedAt}`,
       createdAt: sql<string>`${bookings.createdAt}`,
       branchId: bookings.branchId,
       customerId: customers.id,
@@ -110,7 +112,7 @@ export async function getBookingJourney(ref: string, user: CurrentUser) {
     .leftJoin(employees, eq(employees.id, bookings.employeeId))
     .leftJoin(branches, eq(branches.id, bookings.branchId))
     .where(where);
-  if (!row || !canAccessBooking(user, row.branchId)) throw new NotFoundError("Booking");
+  if (!row || !canSeeBooking(user, row.branchId)) throw new NotFoundError("Booking");
 
   const [logs, [inv]] = await Promise.all([
     db
@@ -182,7 +184,8 @@ export async function getBookingJourney(ref: string, user: CurrentUser) {
     // an unassign clears it until the next assign.
     else if (e.kind === "assigned") first("assigned", e);
     else if (e.kind === "unassigned") reached.assigned = null;
-    else if (e.kind === "delivered") first("delivered", e);
+    // Delivered = the caregiver arrived: the first delivery (care started, or all days at once).
+    else if (e.kind === "started" || e.kind === "delivered") first("delivered", e);
     else if (e.kind === "invoice_printed") first("invoice_printed", e);
     else if (e.kind === "ignored") ignoredEvent = e;
   }
@@ -216,6 +219,9 @@ export async function getBookingJourney(ref: string, user: CurrentUser) {
       status: row.status as BookingStatus,
       serviceDate: row.serviceDate,
       days: row.days,
+      deliveredDays: row.deliveredDays,
+      /** Real start (first delivery), or null before delivery. */
+      startedAt: row.startedAt ? lkIso(row.startedAt) : null,
       startTime: row.startTime,
       durationHours: row.durationHours,
       packageName: row.packageName,

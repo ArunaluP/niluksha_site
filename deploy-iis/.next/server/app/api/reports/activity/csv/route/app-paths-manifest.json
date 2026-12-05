@@ -1,0 +1,3 @@
+{
+  "/api/reports/activity/csv/route": "app/api/reports/activity/csv/route.js"
+}

@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, eq, like, or, type SQL } from "drizzle-orm";
 import * as z from "zod";
+import { diff, noteActivity } from "@/lib/activity";
 import { db } from "@/db";
 import { hospitals } from "@/db/schema";
 import { NotFoundError } from "@/lib/errors";
@@ -48,11 +49,21 @@ export async function getHospital(hospitalId: number) {
 
 export async function createHospital(input: z.infer<typeof HospitalCreateSchema>) {
   const [res] = await db.insert(hospitals).values(input);
-  return getHospital(res.insertId);
+  const row = await getHospital(res.insertId);
+  noteActivity({ summary: `Registered hospital ${row.name}`, entity: { type: "hospital", id: row.id, ref: row.name } });
+  return row;
 }
 
 export async function updateHospital(hospitalId: number, input: z.infer<typeof HospitalUpdateSchema>) {
-  await getHospital(hospitalId);
+  const before = await getHospital(hospitalId);
   if (Object.keys(input).length) await db.update(hospitals).set(input).where(eq(hospitals.id, hospitalId));
-  return getHospital(hospitalId);
+  const row = await getHospital(hospitalId);
+  noteActivity({
+    summary: `Edited hospital ${row.name}`,
+    entity: { type: "hospital", id: row.id, ref: row.name },
+    changes: diff(before, row, HOSPITAL_FIELDS),
+  });
+  return row;
 }
+
+const HOSPITAL_FIELDS = { name: "Name", type: "Type", address: "Address", city: "City", phone: "Phone", isActive: "Active" };

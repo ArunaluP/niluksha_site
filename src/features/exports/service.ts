@@ -1,6 +1,7 @@
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import * as z from "zod";
+import { noteActivity } from "@/lib/activity";
 import { db } from "@/db";
 import { branches, EXPORT_DESTINATIONS, EXPORT_REPORTS, exportLogs, users } from "@/db/schema";
 import { getDriveStatus, uploadToDrive } from "@/features/drive/service";
@@ -9,7 +10,7 @@ import { activityWorkbook, employeesWorkbook, employeeWorkbook, XLSX_MIME } from
 import { getActivityReport, ReportQuery } from "@/features/reports/service";
 import type { CurrentUser } from "@/lib/dal";
 import { describeError, ForbiddenError, ValidationError } from "@/lib/errors";
-import { hasPermission } from "@/lib/permissions";
+import { allowedBranch, branchesFor, hasPermission, withReportBranches, type BranchSet } from "@/lib/permissions";
 import { getSettings } from "@/lib/settings";
 
 /**
@@ -29,25 +30,38 @@ export const ExportRequest = z.object({
 
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim();
 
-export async function runExport(user: CurrentUser, input: z.infer<typeof ExportRequest>) {
+/** Branches both sets cover. */
+function intersect(a: BranchSet, b: BranchSet): BranchSet {
+  if (a === "all") return b;
+  if (b === "all") return a;
+  return a.filter((x) => b.includes(x));
+}
+
+export async function runExport(actor: CurrentUser, input: z.infer<typeof ExportRequest>) {
   const wantsDrive = input.destination !== "download";
-  if (wantsDrive && !hasPermission(user, "saveReportsToDrive")) throw new ForbiddenError("Your role can download reports but not save them to Google Drive.");
+  const wantsFile = input.destination !== "drive";
+  if (wantsDrive && !hasPermission(actor, "reports.drive")) throw new ForbiddenError("Your role can't save reports to Google Drive.");
+  if (wantsFile && !hasPermission(actor, "reports.export")) throw new ForbiddenError("Your role can't download Excel files.");
+  // The file holds only the branches every requested destination allows.
+  let set: BranchSet = "all";
+  if (wantsFile) set = intersect(set, branchesFor(actor, "reports.export"));
+  if (wantsDrive) set = intersect(set, branchesFor(actor, "reports.drive"));
+  const user = withReportBranches(actor, set);
   if (wantsDrive) {
     const drive = await getDriveStatus();
-    if (!drive.ready) throw new ValidationError({ destination: [drive.connected ? "Google Drive isn't ready (folder missing or access removed). Ask the Director to check Settings." : "Google Drive isn't connected yet. Ask the Director to connect it in Settings."] });
+    if (!drive.ready) throw new ValidationError({ destination: [drive.connected ? "Google Drive isn't ready (folder missing or access removed). Ask the administrator to check Settings." : "Google Drive isn't connected yet. Ask the administrator to connect it in Settings."] });
   }
 
   const settings = await getSettings();
-  const isDirector = user.role === "admin";
   const company = settings.company_name || "Care Services";
 
   // Branch label for the file / header.
-  const branchIdRaw = isDirector ? input.filters.branchId : undefined;
+  const branchIdRaw = allowedBranch(user, "reports.view", Number(input.filters.branchId) || undefined);
   const branchName = branchIdRaw
-    ? ((await db.select({ name: branches.name }).from(branches).where(eq(branches.id, Number(branchIdRaw))))[0]?.name ?? "Branch")
-    : user.role === "branch_manager"
-      ? ((await db.select({ name: branches.name }).from(branches).where(eq(branches.id, user.branchId ?? -1)))[0]?.name ?? "Own branch")
-      : "All branches";
+    ? ((await db.select({ name: branches.name }).from(branches).where(eq(branches.id, branchIdRaw)))[0]?.name ?? "Branch")
+    : set === "all"
+      ? "All branches"
+      : (await db.select({ name: branches.name }).from(branches).where(inArray(branches.id, set.length ? set : [-1]))).map((b) => b.name).join(", ") || "No branches";
 
   let data: Buffer, title: string, from: string, to: string, periodLabel: string, rows: number, subject: string | null = null;
 
@@ -97,7 +111,7 @@ export async function runExport(user: CurrentUser, input: z.infer<typeof ExportR
     report: input.report,
     periodFrom: from,
     periodTo: to,
-    branchId: branchIdRaw ? Number(branchIdRaw) : user.role === "branch_manager" ? user.branchId : null,
+    branchId: branchIdRaw ?? (set !== "all" && set.length === 1 ? set[0] : null),
     subject,
     fileName: fileName.slice(0, 255),
     rowsCount: rows,
@@ -108,6 +122,12 @@ export async function runExport(user: CurrentUser, input: z.infer<typeof ExportR
     error: driveError?.slice(0, 255) ?? null,
   });
 
+  noteActivity({
+    action: wantsFile ? "reports.export" : "reports.drive",
+    summary: `Exported ${title} · ${periodLabel} · ${branchName} · ${rows} row${rows === 1 ? "" : "s"} → ${input.destination === "both" ? "download + Google Drive" : input.destination === "drive" ? "Google Drive" : "download"}${driveError ? ` (Drive failed: ${driveError})` : ""}`,
+    entity: { type: "export", ref: fileName.slice(0, 60) },
+    branchId: branchIdRaw ?? null,
+  });
   if (driveError && input.destination === "drive") throw new ValidationError({ destination: [driveError] });
 
   return {

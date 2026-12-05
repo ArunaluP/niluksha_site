@@ -15,6 +15,7 @@ import {
   decimal,
   index,
   int,
+  json,
   mysqlEnum,
   mysqlTable,
   primaryKey,
@@ -44,14 +45,15 @@ const personNameColumns = () => ({
 // ---------------------------------------------------------------------------
 // Shared enums / helpers
 // ---------------------------------------------------------------------------
-export const USER_ROLES = ["admin", "call_center", "branch_manager"] as const;
-export type UserRole = (typeof USER_ROLES)[number];
+/** Branch scope of a permission in a role ('own' = the user's branches). See src/lib/permission-catalog.ts. */
+export const PERMISSION_SCOPES = ["own", "all", "selected"] as const;
 
 export const BOOKING_STATUSES = [
   "pending",
   "confirmed",
   "ignored",
   "assigned",
+  "in_service", // some days delivered (care started), not all yet
   "delivered",
   "invoice_printed",
 ] as const;
@@ -92,6 +94,21 @@ export const branches = mysqlTable(
 // ---------------------------------------------------------------------------
 // 2. users (system logins)
 // ---------------------------------------------------------------------------
+/** A role = a named set of permissions. Super Admin has every permission on every branch. */
+export const roles = mysqlTable(
+  "roles",
+  {
+    id: id(),
+    name: varchar("name", { length: 80 }).notNull(),
+    isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+    isActive: boolean("is_active").notNull().default(true),
+    createdBy: fk("created_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("uq_roles_name").on(t.name)],
+);
+
 export const users = mysqlTable(
   "users",
   {
@@ -99,14 +116,47 @@ export const users = mysqlTable(
     name: varchar("name", { length: 120 }).notNull(),
     email: varchar("email", { length: 160 }).notNull(),
     passwordHash: varchar("password_hash", { length: 255 }).notNull(),
-    role: mysqlEnum("role", USER_ROLES).notNull(),
-    branchId: fk("branch_id"),
+    roleId: fk("role_id").notNull(),
     isActive: boolean("is_active").notNull().default(true),
     lastLoginAt: datetime("last_login_at", { mode: "date" }),
+    failedLogins: smallint("failed_logins", { unsigned: true }).notNull().default(0),
+    lockedUntil: datetime("locked_until", { mode: "date" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("uq_users_email").on(t.email), index("idx_users_branch").on(t.branchId)],
+  (t) => [uniqueIndex("uq_users_email").on(t.email), index("idx_users_role").on(t.roleId)],
+);
+
+/** One row per permission a role has; scope is null for company-wide permissions. */
+export const rolePermissions = mysqlTable(
+  "role_permissions",
+  {
+    roleId: fk("role_id").notNull(),
+    permission: varchar("permission", { length: 40 }).notNull(),
+    scope: mysqlEnum("scope", PERMISSION_SCOPES),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permission] })],
+);
+
+/** Branches of a permission whose scope is 'selected'. */
+export const rolePermissionBranches = mysqlTable(
+  "role_permission_branches",
+  {
+    roleId: fk("role_id").notNull(),
+    permission: varchar("permission", { length: 40 }).notNull(),
+    branchId: fk("branch_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permission, t.branchId] }), index("idx_rpb_branch").on(t.branchId)],
+);
+
+/** The branches a user works for (Branch-wise permissions use these). */
+export const userBranches = mysqlTable(
+  "user_branches",
+  {
+    userId: fk("user_id").notNull(),
+    branchId: fk("branch_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.branchId] }), index("idx_user_branches_branch").on(t.branchId)],
 );
 
 // ---------------------------------------------------------------------------
@@ -174,6 +224,21 @@ export const employeePhotos = mysqlTable("employee_photos", {
   data: mediumBlob("data").notNull(),
   updatedAt: updatedAt(),
 });
+
+/** Images of the documents handed over at registration (up to 5 per document). */
+export const employeeDocuments = mysqlTable(
+  "employee_documents",
+  {
+    id: id(),
+    employeeId: fk("employee_id").notNull(),
+    docKey: varchar("doc_key", { length: 30 }).notNull(),
+    mime: varchar("mime", { length: 20 }).notNull(),
+    data: mediumBlob("data").notNull(),
+    uploadedBy: fk("uploaded_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("idx_employee_documents_employee").on(t.employeeId, t.docKey)],
+);
 
 // ---------------------------------------------------------------------------
 // 4. employee_leaves
@@ -298,8 +363,10 @@ export const bookings = mysqlTable(
     patientId: fk("patient_id").notNull(),
     /** First day. */
     serviceDate: date("service_date", { mode: "string" }).notNull(),
-    /** Days in a row (1-30) with the same caregiver; invoice = rate x days. */
+    /** Days in a row (1-30); invoice = rate x days. */
     days: tinyint("days", { unsigned: true }).notNull().default(1),
+    /** Days delivered so far (care given); all of them → status delivered + invoice. */
+    deliveredDays: tinyint("delivered_days", { unsigned: true }).notNull().default(0),
     /** Last day, worked out by MySQL — never written by the app. */
     endDate: date("end_date", { mode: "string" }).generatedAlwaysAs(sql`service_date + INTERVAL (days - 1) DAY`, { mode: "stored" }),
     startTime: time("start_time").notNull().default("08:00:00"),
@@ -323,13 +390,15 @@ export const bookings = mysqlTable(
     ignoredAt: datetime("ignored_at", { mode: "date" }),
     assignedBy: fk("assigned_by"),
     assignedAt: datetime("assigned_at", { mode: "date" }),
+    /** Real start: the first delivery (start_time is set from it). */
+    startedAt: datetime("started_at", { mode: "date" }),
     deliveredBy: fk("delivered_by"),
     deliveredAt: datetime("delivered_at", { mode: "date" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     // Generated by MySQL (double-booking guard) — never written by the app.
     busyEmployeeId: int("busy_employee_id", { unsigned: true }).generatedAlwaysAs(
-      sql`CASE WHEN status IN ('assigned','delivered','invoice_printed') THEN employee_id ELSE NULL END`,
+      sql`CASE WHEN status IN ('assigned','in_service','delivered','invoice_printed') THEN employee_id ELSE NULL END`,
       { mode: "stored" },
     ),
   },
@@ -344,6 +413,24 @@ export const bookings = mysqlTable(
     index("idx_bookings_branch_date").on(t.branchId, t.serviceDate),
     index("idx_bookings_hospital").on(t.hospitalId),
     index("idx_bookings_package").on(t.packageId),
+  ],
+);
+
+/** One row per DELIVERED day of a booking, with the caregiver who worked it. */
+export const bookingDays = mysqlTable(
+  "booking_days",
+  {
+    bookingId: fk("booking_id").notNull(),
+    dayNo: tinyint("day_no", { unsigned: true }).notNull(),
+    serviceDate: date("service_date", { mode: "string" }).notNull(),
+    employeeId: fk("employee_id"),
+    deliveredAt: datetime("delivered_at", { mode: "date" }).notNull(),
+    deliveredBy: fk("delivered_by"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.bookingId, t.dayNo] }),
+    index("idx_booking_days_employee").on(t.employeeId, t.serviceDate),
+    index("idx_booking_days_date").on(t.serviceDate),
   ],
 );
 
@@ -408,6 +495,15 @@ export const invoices = mysqlTable(
 export const settings = mysqlTable("settings", {
   settingKey: varchar("setting_key", { length: 60 }).primaryKey(),
   value: varchar("value", { length: 255 }).notNull(),
+  updatedBy: fk("updated_by"),
+  updatedAt: datetime("updated_at", { mode: "date" }).notNull().default(sql`CURRENT_TIMESTAMP`).$onUpdate(() => new Date()),
+});
+
+/** Images uploaded in Settings (key "logo" = company logo on the employee ID card). */
+export const appImages = mysqlTable("app_images", {
+  imageKey: varchar("image_key", { length: 30 }).primaryKey(),
+  mime: varchar("mime", { length: 20 }).notNull(),
+  data: mediumBlob("data").notNull(),
   updatedBy: fk("updated_by"),
   updatedAt: datetime("updated_at", { mode: "date" }).notNull().default(sql`CURRENT_TIMESTAMP`).$onUpdate(() => new Date()),
 });
@@ -505,6 +601,42 @@ export const bookingLinks = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("uq_booking_links_token").on(t.tokenHash), index("idx_booking_links_booking").on(t.bookingId)],
+);
+
+// ---------------------------------------------------------------------------
+// 17. activity_logs (who did what, in which module — see src/lib/activity.ts)
+// ---------------------------------------------------------------------------
+export const ACTIVITY_RESULTS = ["ok", "failed", "denied"] as const;
+export type ActivityChange = { field: string; label: string; from: string | null; to: string | null };
+
+export const activityLogs = mysqlTable(
+  "activity_logs",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    userId: fk("user_id"),
+    userName: varchar("user_name", { length: 120 }),
+    userEmail: varchar("user_email", { length: 190 }),
+    module: varchar("module", { length: 30 }).notNull(),
+    action: varchar("action", { length: 60 }).notNull(),
+    result: mysqlEnum("result", ACTIVITY_RESULTS).notNull().default("ok"),
+    summary: varchar("summary", { length: 500 }).notNull(),
+    entityType: varchar("entity_type", { length: 30 }),
+    entityId: int("entity_id", { unsigned: true }),
+    entityRef: varchar("entity_ref", { length: 60 }),
+    changes: json("changes").$type<ActivityChange[]>(),
+    error: varchar("error", { length: 255 }),
+    branchId: fk("branch_id"),
+    ip: varchar("ip", { length: 45 }),
+    userAgent: varchar("user_agent", { length: 255 }),
+  },
+  (t) => [
+    index("idx_activity_created").on(t.createdAt),
+    index("idx_activity_module").on(t.module, t.createdAt),
+    index("idx_activity_user").on(t.userId, t.createdAt),
+    index("idx_activity_branch").on(t.branchId, t.createdAt),
+    index("idx_activity_entity").on(t.entityType, t.entityId),
+  ],
 );
 
 // Row types for use across the app

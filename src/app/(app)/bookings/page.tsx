@@ -4,15 +4,16 @@ import { Pager, Tabs, withParams } from "@/components/app/list-tools";
 import { Avatar, Button, Card, DaysTag, EmptyState, LinkButton, money, nicePeriod, niceTime, PageHeader, StatusBadge, Table, Td, Th } from "@/components/ui";
 import { BookingListQuery, listBookings } from "@/features/bookings/service";
 import { requirePermission } from "@/lib/dal";
-import { hasPermission } from "@/lib/permissions";
+import { branchesFor, hasPermission } from "@/lib/permissions";
 
-export const metadata = { title: "Bookings · Care Booking" };
+export const metadata = { title: "Bookings · CareLink" };
 
 const TABS = [
   ["", "All"],
   ["pending", "Pending"],
   ["confirmed", "Confirmed"],
   ["assigned", "Assigned"],
+  ["in_service", "In service"],
   ["delivered,invoice_printed", "Delivered"],
   ["ignored", "Ignored"],
 ] as const;
@@ -35,7 +36,7 @@ type Row = {
 };
 
 export default async function BookingsPage({ searchParams }: PageProps<"/bookings">) {
-  const user = await requirePermission("viewReports");
+  const user = await requirePermission("bookings.view");
   const raw = Object.fromEntries(Object.entries(await searchParams).filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const parsed = BookingListQuery.safeParse(raw);
   const q = parsed.success ? parsed.data : BookingListQuery.parse({});
@@ -47,9 +48,9 @@ export default async function BookingsPage({ searchParams }: PageProps<"/booking
     <div>
       <PageHeader
         title="Bookings"
-        subtitle={user.role === "branch_manager" ? "New bookings (no branch yet) and your branch's bookings" : "All care sessions, every status"}
+        subtitle={branchesFor(user, "bookings.view") === "all" ? "All care sessions, every status" : "New bookings (no branch yet) and your branches' bookings"}
         actions={
-          hasPermission(user, "createBooking") && (
+          hasPermission(user, "bookings.create") && (
             <LinkButton href="/bookings/new">
               <CalendarPlus size={16} /> New booking
             </LinkButton>

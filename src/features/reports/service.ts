@@ -2,10 +2,10 @@ import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/db";
-import { bookings, bookingStatusLogs, branches, customers, employees, invoices, patients, users } from "@/db/schema";
+import { bookings, bookingStatusLogs, branches, customers, employees, invoices, patients, users, type BookingStatus } from "@/db/schema";
 import type { CurrentUser } from "@/lib/dal";
 import { addDays, lkDayStartUtc, today, utcDate } from "@/lib/dates";
-import { branchScope } from "@/lib/permissions";
+import { allowedBranch, branchScope } from "@/lib/permissions";
 import { id, isoDate, pageParams, pagination } from "@/lib/validation";
 import { classifyEvent, daysBetween, EVENT_KEYS, EVENT_RULES, eventFilterKeys, periodLabel, type EventKey, type EventRule } from "./events";
 
@@ -26,7 +26,7 @@ export const ReportQuery = z
     from: isoDate.optional(),
     to: isoDate.optional(),
     event: z.enum(EVENT_KEYS, { error: `Event must be one of: ${EVENT_KEYS.join(", ")}.` }).optional(),
-    branchId: id.optional(), // Director only; ignored for other roles
+    branchId: id.optional(), // kept only if the user's report branches include it
     page: pagination.page,
     pageSize: z.coerce.number().int().min(1).max(100).default(50),
   })
@@ -59,11 +59,12 @@ function ruleCondition(r: EventRule): SQL {
   const to = eq(logs.toStatus, r.to);
   if (r.from === "any") return to;
   if (r.from === null) return and(isNull(logs.fromStatus), to)!;
-  return and(eq(logs.fromStatus, r.from), to)!;
+  if (Array.isArray(r.from)) return and(inArray(logs.fromStatus, [...r.from]), to)!;
+  return and(eq(logs.fromStatus, r.from as BookingStatus), to)!;
 }
 
-const ruleFor = (key: EventKey) => EVENT_RULES.find((r) => r.key === key)!;
-const eventCondition = (key: EventKey) => ruleCondition(ruleFor(key));
+/** A key can have several rules (e.g. reassigned before or during care): any of them. */
+const eventCondition = (key: EventKey) => or(...EVENT_RULES.filter((r) => r.key === key).map(ruleCondition))!;
 
 /** CASE WHEN <rule> THEN '<key>' … END — the same mapping as classifyEvent(), in SQL. */
 function eventCase(): SQL<EventKey | null> {
@@ -76,11 +77,11 @@ function eventCase(): SQL<EventKey | null> {
  * whole Sri Lanka days: created_at >= start of 'from' AND < start of 'to + 1' (uses idx_logs_created).
  */
 function scopeWhere(user: CurrentUser, q: ReportQueryInput): SQL {
-  const branchId = user.role === "admin" ? q.branchId : undefined;
+  const branchId = allowedBranch(user, "reports.view", q.branchId);
   return and(
     sql`${logs.createdAt} >= ${lkDayStartUtc(q.from)}`,
     sql`${logs.createdAt} < ${lkDayStartUtc(addDays(q.to, 1))}`,
-    branchScope(user, bookings.branchId),
+    branchScope(user, "reports.view", bookings.branchId),
     branchId ? eq(bookings.branchId, branchId) : undefined,
   )!;
 }
@@ -233,6 +234,32 @@ async function deliveredBreakdowns(where: SQL) {
   return { byBranch, byPackage };
 }
 
+/**
+ * Small line per card: the card's bookings (each under the last step it reached
+ * in the period, like the counts) spread over the Sri Lanka day that step
+ * happened (per hour when the period is a single day). The line adds up to the card.
+ */
+async function trendSeries(where: SQL, q: ReportQueryInput) {
+  const days = daysBetween(q.from, q.to) + 1;
+  const hourly = days === 1;
+  const lk = sql`DATE_ADD(${logs.createdAt}, INTERVAL 330 MINUTE)`;
+  const bucket = hourly ? sql<number>`HOUR(${lk})` : sql<string>`DATE_FORMAT(${lk}, '%Y-%m-%d')`;
+  const rows = await db
+    .select({ event: eventCase().as("ev"), b: bucket.as("b"), n: count() })
+    .from(logs)
+    .innerJoin(bookings, eq(bookings.id, logs.bookingId))
+    .where(where)
+    .groupBy(sql`ev`, sql`b`);
+  const slots = hourly ? Array.from({ length: 24 }, (_, h) => String(h)) : Array.from({ length: days }, (_, i) => addDays(q.from, i));
+  const index = new Map(slots.map((k, i) => [k, i]));
+  const series = Object.fromEntries(EVENT_KEYS.map((k) => [k, new Array<number>(slots.length).fill(0)])) as Record<EventKey, number[]>;
+  for (const row of rows) {
+    const i = index.get(String(row.b));
+    if (row.event && i !== undefined) series[row.event][i] += row.n;
+  }
+  return { hourly, series };
+}
+
 // ======================================================================= the report
 /**
  * counts: each booking once, under the last step it reached in the period.
@@ -241,16 +268,24 @@ async function deliveredBreakdowns(where: SQL) {
  */
 export async function getActivityReport(user: CurrentUser, q: ReportQueryInput, opts: { all?: boolean } = {}) {
   const where = scopeWhere(user, q);
-  const [counts, money, breakdowns, events] = await Promise.all([
+  // the same number of days just before (Today → yesterday, this month → the days before it)
+  const days = daysBetween(q.from, q.to) + 1;
+  const prevQ = { ...q, from: addDays(q.from, -days), to: addDays(q.from, -1) };
+  const prevWhere = scopeWhere(user, prevQ);
+  const [counts, prevCounts, trend, money, breakdowns, events] = await Promise.all([
     countEvents(and(where, latestPerBooking(user, q))!),
+    countEvents(and(prevWhere, latestPerBooking(user, prevQ))!),
+    trendSeries(and(where, latestPerBooking(user, q))!, q),
     moneyTotals(where),
     deliveredBreakdowns(where),
     listActivityEvents(user, q, opts),
   ]);
   return {
     period: { from: q.from, to: q.to, days: daysBetween(q.from, q.to) + 1, label: periodLabel(q.from, q.to) },
-    filters: { event: q.event ?? null, branchId: user.role === "admin" ? (q.branchId ?? null) : null },
+    filters: { event: q.event ?? null, branchId: allowedBranch(user, "reports.view", q.branchId) ?? null },
     counts,
+    previous: { from: prevQ.from, to: prevQ.to, counts: prevCounts },
+    trend,
     money,
     byBranch: breakdowns.byBranch,
     byPackage: breakdowns.byPackage,
